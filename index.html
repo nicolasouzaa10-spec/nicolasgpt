@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NicolasGPT Online</title>
+  <style>
+    body { margin: 0; background: #090914; color: #eee; font-family: system-ui, sans-serif; }
+    main { width: min(860px, calc(100% - 28px)); margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
+    h1 { color: #9feeff; margin: 24px 0 4px; }
+    .sub { color: #999ab8; margin-bottom: 18px; }
+    #chat { flex: 1; padding: 10px 0 24px; }
+    .msg { padding: 13px 15px; margin: 12px 0; border-radius: 14px; white-space: pre-wrap; line-height: 1.55; }
+    .user { margin-left: 12%; background: #4331a8; }
+    .bot { margin-right: 12%; background: #17172a; border: 1px solid #303050; }
+    form { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 14px 0 20px; background: #090914; }
+    textarea { flex: 1; min-height: 48px; resize: vertical; padding: 12px; border-radius: 12px; border: 1px solid #454568; background: #111122; color: white; font: inherit; }
+    button { border: 0; border-radius: 12px; padding: 0 18px; background: linear-gradient(135deg, #7b2ff7, #00bde8); color: white; font-weight: 700; cursor: pointer; }
+    button:disabled { opacity: .5; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>NicolasGPT</h1>
+    <div class="sub">Conversa livre e criação de scripts com IA.</div>
+    <section id="chat" aria-live="polite">
+      <div class="msg bot">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div>
+    </section>
+    <form id="form">
+      <textarea id="message" placeholder="Escreva livremente..." required></textarea>
+      <button id="send" type="submit">Enviar</button>
+    </form>
+  </main>
+  <script>
+    const form = document.querySelector('#form');
+    const input = document.querySelector('#message');
+    const chat = document.querySelector('#chat');
+    const send = document.querySelector('#send');
+
+    function addMessage(kind, text) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + kind;
+      div.textContent = text;
+      chat.appendChild(div);
+      div.scrollIntoView({ behavior: 'smooth', block: 'end' });
+      return div;
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const message = input.value.trim();
+      if (!message || send.disabled) return;
+      input.value = '';
+      addMessage('user', message);
+      const loading = addMessage('bot', 'Pensando...');
+      send.disabled = true;
+      try {
+        const response = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ message })
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Erro no servidor');
+        loading.textContent = data.reply;
+      } catch (error) {
+        loading.textContent = 'Erro: ' + error.message;
+      } finally {
+        send.disabled = false;
+        input.focus();
+      }
+    });
+  </script>
+</body>
+</html>
