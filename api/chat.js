@@ -7,16 +7,19 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const app = express();
 const port = process.env.PORT || 3000;
-
-const apiKey = process.env.DEEPSEEK_API_KEY;
+const apiKey = process.env.OPENROUTER_API_KEY;
 
 if (!apiKey) {
-  console.warn("Aviso: DEEPSEEK_API_KEY não foi configurada.");
+  console.warn("Aviso: OPENROUTER_API_KEY não foi configurada.");
 }
 
 const client = new OpenAI({
   apiKey: apiKey || "missing-key",
-  baseURL: "https://api.deepseek.com"
+  baseURL: "https://openrouter.ai/api/v1",
+  defaultHeaders: {
+    "HTTP-Referer": process.env.APP_URL || "https://nicolasgpt.onrender.com",
+    "X-Title": "NicolasGPT"
+  }
 });
 
 app.use(express.json({ limit: "1mb" }));
@@ -24,8 +27,9 @@ app.use(express.json({ limit: "1mb" }));
 app.get("/api/health", (_req, res) => {
   res.json({
     ok: true,
-    provider: "deepseek",
-    providerConfigured: Boolean(process.env.DEEPSEEK_API_KEY)
+    provider: "openrouter",
+    providerConfigured: Boolean(apiKey),
+    model: process.env.OPENROUTER_MODEL || "openrouter/free"
   });
 });
 
@@ -36,19 +40,17 @@ app.post("/api/chat", async (req, res) => {
       : "";
 
     if (!message) {
-      return res.status(400).json({
-        error: "A mensagem não pode ficar vazia."
-      });
+      return res.status(400).json({ error: "A mensagem não pode ficar vazia." });
     }
 
-    if (!process.env.DEEPSEEK_API_KEY) {
+    if (!apiKey) {
       return res.status(503).json({
-        error: "DEEPSEEK_API_KEY não foi configurada no Render."
+        error: "OPENROUTER_API_KEY não foi configurada."
       });
     }
 
     const completion = await client.chat.completions.create({
-      model: process.env.DEEPSEEK_MODEL || "deepseek-chat",
+      model: process.env.OPENROUTER_MODEL || "openrouter/free",
       temperature: 0.7,
       messages: [
         {
@@ -56,35 +58,27 @@ app.post("/api/chat", async (req, res) => {
           content: [
             "Você é o NicolasGPT.",
             "Converse naturalmente em português brasileiro.",
-            "Entenda pedidos escritos livremente.",
-            "Quando pedirem um script, explique o que será feito e entregue código organizado.",
+            "Entenda pedidos escritos livremente, sem exigir comandos prontos.",
+            "Quando a pessoa pedir um script, explique o que será feito e entregue código organizado.",
             "Não diga que executou ou testou um código se isso não aconteceu.",
+            "Pergunte detalhes somente quando forem realmente necessários.",
             "Preserve o contexto do jogo e das funções solicitadas."
           ].join(" ")
         },
-        {
-          role: "user",
-          content: message
-        }
+        { role: "user", content: message }
       ]
     });
 
-    const reply =
-      completion.choices?.[0]?.message?.content ||
+    const reply = completion.choices?.[0]?.message?.content ||
       "Não consegui gerar uma resposta.";
 
     res.json({ reply });
   } catch (error) {
-    console.error("Erro ao chamar o DeepSeek:", error);
-
+    console.error("Erro ao chamar o OpenRouter:", error);
     const status = Number(error?.status) || 500;
-    const message =
-      error?.error?.message ||
-      error?.message ||
-      "erro desconhecido";
-
+    const message = error?.error?.message || error?.message || "erro desconhecido";
     res.status(status >= 400 && status < 600 ? status : 500).json({
-      error: `DeepSeek: ${message}`
+      error: `OpenRouter: ${message}`
     });
   }
 });
@@ -94,6 +88,6 @@ app.get("/", (_req, res) => {
 });
 
 app.listen(port, "0.0.0.0", () => {
-  console.log(`NicolasGPT com DeepSeek rodando na porta ${port}`);
+  console.log(`NicolasGPT com OpenRouter rodando na porta ${port}`);
 });
 
