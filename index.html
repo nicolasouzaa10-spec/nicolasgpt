@@ -10,13 +10,19 @@
     h1 { color: #9feeff; margin: 24px 0 4px; }
     .sub { color: #999ab8; margin-bottom: 18px; }
     #chat { flex: 1; padding: 10px 0 24px; }
-    .msg { padding: 13px 15px; margin: 12px 0; border-radius: 14px; white-space: pre-wrap; line-height: 1.55; }
+    .msg { padding: 13px 15px; margin: 12px 0; border-radius: 14px; white-space: pre-wrap; line-height: 1.55; word-break: break-word; }
     .user { margin-left: 12%; background: #4331a8; }
     .bot { margin-right: 12%; background: #17172a; border: 1px solid #303050; }
+    .bot p { margin: 0 0 10px; white-space: pre-wrap; }
+    .bot p:last-child { margin-bottom: 0; }
+    .bloco-codigo { position: relative; background: #0d0d18; border: 1px solid #333358; border-radius: 10px; padding: 12px; margin: 10px 0; }
+    .bloco-codigo pre { margin: 0; padding-top: 26px; overflow-x: auto; white-space: pre; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #e6e6f2; line-height: 1.45; }
+    .btn-copiar { position: absolute; top: 8px; right: 8px; background: #4331a8; color: #fff; border: 1px solid #6b5ce0; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+    .btn-copiar:active { transform: scale(0.97); }
     form { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 14px 0 20px; background: #090914; }
     textarea { flex: 1; min-height: 48px; resize: vertical; padding: 12px; border-radius: 12px; border: 1px solid #454568; background: #111122; color: white; font: inherit; }
-    button { border: 0; border-radius: 12px; padding: 0 18px; background: linear-gradient(135deg, #7b2ff7, #00bde8); color: white; font-weight: 700; cursor: pointer; }
-    button:disabled { opacity: .5; }
+    button[type="submit"] { border: 0; border-radius: 12px; padding: 0 18px; background: linear-gradient(135deg, #7b2ff7, #00bde8); color: white; font-weight: 700; cursor: pointer; }
+    button[type="submit"]:disabled { opacity: .5; }
   </style>
 </head>
 <body>
@@ -36,6 +42,67 @@
     const input = document.querySelector('#message');
     const chat = document.querySelector('#chat');
     const send = document.querySelector('#send');
+
+    async function copiarTexto(texto, botao) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(texto);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = texto;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        const original = botao.textContent;
+        botao.textContent = 'Copiado!';
+        setTimeout(() => { botao.textContent = original; }, 1800);
+      } catch (e) {
+        botao.textContent = 'Falhou';
+        setTimeout(() => { botao.textContent = 'Copiar script'; }, 1800);
+      }
+    }
+
+    function criarBlocoCodigo(codigo) {
+      const wrapper = document.createElement('div');
+      wrapper.className = 'bloco-codigo';
+
+      const botao = document.createElement('button');
+      botao.type = 'button';
+      botao.className = 'btn-copiar';
+      botao.textContent = 'Copiar script';
+      botao.addEventListener('click', () => copiarTexto(codigo, botao));
+
+      const pre = document.createElement('pre');
+      const code = document.createElement('code');
+      code.textContent = codigo;
+      pre.appendChild(code);
+
+      wrapper.appendChild(botao);
+      wrapper.appendChild(pre);
+      return wrapper;
+    }
+
+    function renderizarResposta(container, texto) {
+      container.innerHTML = '';
+      const partes = texto.split(/```(?:[a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g);
+      partes.forEach((parte, index) => {
+        if (index % 2 === 0) {
+          const limpo = parte.replace(/^\n+|\n+$/g, '');
+          if (limpo) {
+            const p = document.createElement('p');
+            p.textContent = limpo;
+            container.appendChild(p);
+          }
+        } else {
+          const codigo = parte.replace(/^\n+|\n+$/g, '');
+          if (codigo) container.appendChild(criarBlocoCodigo(codigo));
+        }
+      });
+    }
 
     function addMessage(kind, text) {
       const div = document.createElement('div');
@@ -62,7 +129,8 @@
         });
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Erro no servidor');
-        loading.textContent = data.reply;
+        renderizarResposta(loading, data.reply);
+        loading.scrollIntoView({ behavior: 'smooth', block: 'end' });
       } catch (error) {
         loading.textContent = 'Erro: ' + error.message;
       } finally {
