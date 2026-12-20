@@ -1,7 +1,6 @@
 import express from "express";
 import OpenAI from "openai";
 import path from "node:path";
-import fs from "node:fs";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
@@ -12,6 +11,13 @@ const port = process.env.PORT || 3000;
 const apiKey = process.env.OPENROUTER_API_KEY;
 
 if (!apiKey) console.warn("Aviso: OPENROUTER_API_KEY não configurada.");
+
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
+const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || "";
+
+if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
+  console.warn("AVISO: SUPABASE_URL ou SUPABASE_SERVICE_KEY não configurados. Persistência de contas e chats não vai funcionar.");
+}
 
 const client = new OpenAI({
   apiKey: apiKey || "missing-key",
@@ -24,37 +30,95 @@ const client = new OpenAI({
 
 app.use(express.json({ limit: "30mb" }));
 
-// ===== Persistência =====
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-
-if (process.env.NODE_ENV === "production" && !process.env.DATA_DIR) {
-  console.warn("AVISO: DATA_DIR não configurado em produção. No Render, configure um Persistent Disk em /var/data e defina DATA_DIR=/var/data, senão as contas somem a cada deploy/sleep.");
-}
-
-const USERS_FILE = path.join(DATA_DIR, "users.json");
-const CHATS_DIR = path.join(DATA_DIR, "chats");
-if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
-
+// ===== Persistência (Supabase REST) =====
 const SECRET = process.env.SESSION_SECRET || "nicolasgpt-dev-secret-troque-no-render";
 
-function lerJson(file, fallback) {
-  try {
-    if (!fs.existsSync(file)) return fallback;
-    const raw = fs.readFileSync(file, "utf8");
-    return JSON.parse(raw);
-  } catch (e) { return fallback; }
-}
-function gravarJsonSeguro(file, obj) {
-  try {
-    const tmp = file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
-    fs.renameSync(tmp, file);
-  } catch (e) { console.error("erro gravar json:", e); }
+function sbHeaders(extra = {}) {
+  return Object.assign({
+    "apikey": SUPABASE_SERVICE_KEY,
+    "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
+    "Content-Type": "application/json",
+    "Prefer": "return=representation",
+  }, extra);
 }
 
-let users = lerJson(USERS_FILE, []);
-function salvarUsers() { gravarJsonSeguro(USERS_FILE, users); }
+async function sbSelectUserByEmail(email) {
+  const url = `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email)}&limit=1`;
+  const r = await fetch(url, { headers: sbHeaders() });
+  if (!r.ok) throw new Error("supabase select user: " + r.status + " " + (await r.text()));
+  const arr = await r.json();
+  return arr && arr[0] ? arr[0] : null;
+}
+
+async function sbSelectUserById(id) {
+  const url = `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(id)}&limit=1`;
+  const r = await fetch(url, { headers: sbHeaders() });
+  if (!r.ok) throw new Error("supabase select user id: " + r.status + " " + (await r.text()));
+  const arr = await r.json();
+  return arr && arr[0] ? arr[0] : null;
+}
+
+async function sbInsertUser(user) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/users`, {
+    method: "POST",
+    headers: sbHeaders(),
+    body: JSON.stringify(user),
+  });
+  if (!r.ok) throw new Error("supabase insert user: " + r.status + " " + (await r.text()));
+  const arr = await r.json();
+  return arr && arr[0] ? arr[0] : user;
+}
+
+async function sbUpdateUser(id, patch) {
+  const url = `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(id)}`;
+  const r = await fetch(url, {
+    method: "PATCH",
+    headers: sbHeaders(),
+    body: JSON.stringify(patch),
+  });
+  if (!r.ok) throw new Error("supabase update user: " + r.status + " " + (await r.text()));
+  const arr = await r.json();
+  return arr && arr[0] ? arr[0] : null;
+}
+
+async function sbCountUsers() {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/users?select=id`, {
+    headers: sbHeaders({ "Prefer": "count=exact", "Range-Unit": "items", "Range": "0-0" }),
+  });
+  const cr = r.headers.get("content-range") || "";
+  const total = parseInt(cr.split("/")[1] || "0", 10);
+  return isNaN(total) ? 0 : total;
+}
+
+async function sbGetChats(uid) {
+  const url = `${SUPABASE_URL}/rest/v1/chats?user_id=eq.${encodeURIComponent(uid)}&limit=1`;
+  const r = await fetch(url, { headers: sbHeaders() });
+  if (!r.ok) throw new Error("supabase select chats: " + r.status + " " + (await r.text()));
+  const arr = await r.json();
+  if (arr && arr[0] && Array.isArray(arr[0].data)) return arr[0].data;
+  return [];
+}
+
+async function sbSaveChats(uid, data) {
+  const url = `${SUPABASE_URL}/rest/v1/chats?user_id=eq.${encodeURIComponent(uid)}`;
+  const check = await fetch(url, { headers: sbHeaders() });
+  const arr = check.ok ? await check.json() : [];
+  if (arr && arr.length) {
+    const r = await fetch(url, {
+      method: "PATCH",
+      headers: sbHeaders(),
+      body: JSON.stringify({ data, updated_at: Date.now() }),
+    });
+    if (!r.ok) throw new Error("supabase update chats: " + r.status + " " + (await r.text()));
+  } else {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/chats`, {
+      method: "POST",
+      headers: sbHeaders(),
+      body: JSON.stringify({ user_id: uid, data, updated_at: Date.now() }),
+    });
+    if (!r.ok) throw new Error("supabase insert chats: " + r.status + " " + (await r.text()));
+  }
+}
 
 function hashSenha(senha, salt) {
   return crypto.scryptSync(senha, salt, 64).toString("hex");
@@ -85,15 +149,18 @@ function validarEmailGmail(email) {
   return /^[a-z0-9._%+-]+@gmail\.com$/.test(e);
 }
 
-function authMiddleware(req, res, next) {
-  const h = req.headers.authorization || "";
-  const token = h.startsWith("Bearer ") ? h.slice(7) : null;
-  const uid = verificarToken(token);
-  if (!uid) return res.status(401).json({ error: "não autenticado" });
-  const user = users.find((u) => u.id === uid);
-  if (!user) return res.status(401).json({ error: "sessão inválida" });
-  req.user = user;
-  next();
+function rowToUser(row) {
+  if (!row) return null;
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    passwordHash: row.password_hash,
+    salt: row.salt,
+    avatar: row.avatar || null,
+    bio: row.bio || "",
+    createdAt: row.created_at,
+  };
 }
 
 function sanitizarUser(u) {
@@ -103,60 +170,109 @@ function sanitizarUser(u) {
   };
 }
 
-function chatsFileDoUsuario(uid) { return path.join(CHATS_DIR, uid + ".json"); }
-function lerChatsDoUsuario(uid) { return lerJson(chatsFileDoUsuario(uid), []); }
-function salvarChatsDoUsuario(uid, lista) { gravarJsonSeguro(chatsFileDoUsuario(uid), lista); }
+async function authMiddleware(req, res, next) {
+  try {
+    const h = req.headers.authorization || "";
+    const token = h.startsWith("Bearer ") ? h.slice(7) : null;
+    const uid = verificarToken(token);
+    if (!uid) return res.status(401).json({ error: "não autenticado" });
+    const row = await sbSelectUserById(uid);
+    if (!row) return res.status(401).json({ error: "sessão inválida" });
+    req.user = rowToUser(row);
+    next();
+  } catch (e) {
+    console.error("authMiddleware erro:", e);
+    res.status(500).json({ error: "erro de autenticação" });
+  }
+}
 
 // ===== Auth =====
-app.post("/api/auth/register", (req, res) => {
-  const { name, email, password } = req.body || {};
-  if (!name || !email || !password) return res.status(400).json({ error: "preencha nome, email e senha" });
-  const emailNorm = String(email).trim().toLowerCase();
-  if (!validarEmailGmail(emailNorm)) return res.status(400).json({ error: "use apenas um email @gmail.com para criar a conta" });
-  if (password.length < 4) return res.status(400).json({ error: "senha precisa de pelo menos 4 caracteres" });
-  if (users.some((u) => u.email === emailNorm)) return res.status(409).json({ error: "email já cadastrado" });
+app.post("/api/auth/register", async (req, res) => {
+  try {
+    const { name, email, password } = req.body || {};
+    if (!name || !email || !password) return res.status(400).json({ error: "preencha nome, email e senha" });
+    const emailNorm = String(email).trim().toLowerCase();
+    if (!validarEmailGmail(emailNorm)) return res.status(400).json({ error: "use apenas um email @gmail.com para criar a conta" });
+    if (password.length < 4) return res.status(400).json({ error: "senha precisa de pelo menos 4 caracteres" });
 
-  const salt = gerarSalt();
-  const user = {
-    id: "u_" + Date.now().toString(36) + "_" + crypto.randomBytes(3).toString("hex"),
-    name: String(name).trim().slice(0, 60),
-    email: emailNorm,
-    passwordHash: hashSenha(password, salt),
-    salt, avatar: null, bio: "", createdAt: Date.now(),
-  };
-  users.push(user);
-  salvarUsers();
-  const token = gerarToken(user.id);
-  res.json({ token, user: sanitizarUser(user) });
+    const existente = await sbSelectUserByEmail(emailNorm);
+    if (existente) return res.status(409).json({ error: "email já cadastrado" });
+
+    const salt = gerarSalt();
+    const userRow = {
+      id: "u_" + Date.now().toString(36) + "_" + crypto.randomBytes(3).toString("hex"),
+      name: String(name).trim().slice(0, 60),
+      email: emailNorm,
+      password_hash: hashSenha(password, salt),
+      salt: salt,
+      avatar: null,
+      bio: "",
+      created_at: Date.now(),
+    };
+    const criado = await sbInsertUser(userRow);
+    const user = rowToUser(criado);
+    const token = gerarToken(user.id);
+    res.json({ token, user: sanitizarUser(user) });
+  } catch (e) {
+    console.error("register erro:", e);
+    res.status(500).json({ error: "erro ao criar conta" });
+  }
 });
 
-app.post("/api/auth/login", (req, res) => {
-  const { email, password } = req.body || {};
-  if (!email || !password) return res.status(400).json({ error: "informe email e senha" });
-  const emailNorm = String(email).trim().toLowerCase();
-  const user = users.find((u) => u.email === emailNorm);
-  if (!user) return res.status(401).json({ error: "email ou senha inválidos" });
-  if (hashSenha(password, user.salt) !== user.passwordHash) return res.status(401).json({ error: "email ou senha inválidos" });
-  res.json({ token: gerarToken(user.id), user: sanitizarUser(user) });
+app.post("/api/auth/login", async (req, res) => {
+  try {
+    const { email, password } = req.body || {};
+    if (!email || !password) return res.status(400).json({ error: "informe email e senha" });
+    const emailNorm = String(email).trim().toLowerCase();
+    const row = await sbSelectUserByEmail(emailNorm);
+    if (!row) return res.status(401).json({ error: "email ou senha inválidos" });
+    if (hashSenha(password, row.salt) !== row.password_hash) return res.status(401).json({ error: "email ou senha inválidos" });
+    const user = rowToUser(row);
+    res.json({ token: gerarToken(user.id), user: sanitizarUser(user) });
+  } catch (e) {
+    console.error("login erro:", e);
+    res.status(500).json({ error: "erro ao entrar" });
+  }
 });
 
 app.get("/api/auth/me", authMiddleware, (req, res) => res.json({ user: sanitizarUser(req.user) }));
 
-app.put("/api/auth/profile", authMiddleware, (req, res) => {
-  const { name, bio, avatar } = req.body || {};
-  if (typeof name === "string" && name.trim()) req.user.name = name.trim().slice(0, 60);
-  if (typeof bio === "string") req.user.bio = bio.slice(0, 200);
-  if (typeof avatar === "string") req.user.avatar = avatar.slice(0, 2000000);
-  salvarUsers();
-  res.json({ user: sanitizarUser(req.user) });
+app.put("/api/auth/profile", authMiddleware, async (req, res) => {
+  try {
+    const { name, bio, avatar } = req.body || {};
+    const patch = {};
+    if (typeof name === "string" && name.trim()) patch.name = name.trim().slice(0, 60);
+    if (typeof bio === "string") patch.bio = bio.slice(0, 200);
+    if (typeof avatar === "string") patch.avatar = avatar.slice(0, 2000000);
+    if (Object.keys(patch).length === 0) return res.json({ user: sanitizarUser(req.user) });
+    const atualizado = await sbUpdateUser(req.user.id, patch);
+    const user = rowToUser(atualizado) || Object.assign({}, req.user, patch);
+    res.json({ user: sanitizarUser(user) });
+  } catch (e) {
+    console.error("profile erro:", e);
+    res.status(500).json({ error: "erro ao salvar perfil" });
+  }
 });
 
-app.get("/api/sync/chats", authMiddleware, (req, res) => res.json({ chats: lerChatsDoUsuario(req.user.id) }));
+app.get("/api/sync/chats", authMiddleware, async (req, res) => {
+  try {
+    const chats = await sbGetChats(req.user.id);
+    res.json({ chats });
+  } catch (e) {
+    console.error("sync get erro:", e);
+    res.status(500).json({ error: "erro ao carregar conversas" });
+  }
+});
 
-app.put("/api/sync/chats", authMiddleware, (req, res) => {
-  const chats = Array.isArray(req.body?.chats) ? req.body.chats : [];
-  salvarChatsDoUsuario(req.user.id, chats);
-  res.json({ ok: true, count: chats.length });
+app.put("/api/sync/chats", authMiddleware, async (req, res) => {
+  try {
+    const chats = Array.isArray(req.body?.chats) ? req.body.chats : [];
+    await sbSaveChats(req.user.id, chats);
+    res.json({ ok: true, count: chats.length });
+  } catch (e) {
+    console.error("sync put erro:", e);
+    res.status(500).json({ error: "erro ao salvar conversas" });
+  }
 });
 
 // ===== Helpers IA =====
@@ -168,8 +284,18 @@ const MODELOS_VISAO = [
 ];
 const MODELO_TEXTO = process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat";
 
-app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, provider: "openrouter", apiKeyConfigured: Boolean(apiKey), modeloTexto: MODELO_TEXTO, modelosVisao: MODELOS_VISAO, contasAtivas: users.length, dataDir: DATA_DIR });
+app.get("/api/health", async (_req, res) => {
+  let contas = -1;
+  try { contas = await sbCountUsers(); } catch (e) { console.error("health count erro:", e); }
+  res.json({
+    ok: true,
+    provider: "openrouter",
+    apiKeyConfigured: Boolean(apiKey),
+    modeloTexto: MODELO_TEXTO,
+    modelosVisao: MODELOS_VISAO,
+    contasAtivas: contas,
+    supabaseConfigurado: Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY),
+  });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
 
@@ -396,15 +522,20 @@ async function tentarModelo(modelo, messages, stream) {
 }
 
 // ===== Bloqueio sem login =====
-function exigirLogin(req, res, next) {
-  const h = req.headers.authorization || "";
-  const token = h.startsWith("Bearer ") ? h.slice(7) : null;
-  const uid = verificarToken(token);
-  if (!uid) return res.status(401).json({ error: "login necessário", requireLogin: true });
-  const user = users.find((u) => u.id === uid);
-  if (!user) return res.status(401).json({ error: "sessão inválida", requireLogin: true });
-  req.user = user;
-  next();
+async function exigirLogin(req, res, next) {
+  try {
+    const h = req.headers.authorization || "";
+    const token = h.startsWith("Bearer ") ? h.slice(7) : null;
+    const uid = verificarToken(token);
+    if (!uid) return res.status(401).json({ error: "login necessário", requireLogin: true });
+    const row = await sbSelectUserById(uid);
+    if (!row) return res.status(401).json({ error: "sessão inválida", requireLogin: true });
+    req.user = rowToUser(row);
+    next();
+  } catch (e) {
+    console.error("exigirLogin erro:", e);
+    res.status(500).json({ error: "erro de autenticação" });
+  }
 }
 
 app.post("/api/chat", exigirLogin, async (req, res) => {
@@ -623,4 +754,4 @@ async function editarImagem(dataUrl, pedido) {
 
 app.get("/", (_req, res) => res.sendFile(path.join(__dirname, "..", "index.html")));
 
-app.listen(port, "0.0.0.0", () => { console.log(`NicolasGPT com OpenRouter rodando na porta ${port}`); });
+app.listen(port, "0.0.0.0", () => { console.log(`NicolasGPT com OpenRouter + Supabase rodando na porta ${port}`); });
