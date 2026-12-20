@@ -71,7 +71,7 @@ Estilo de resposta: ADOLESCENTE / MEME.
 `,
 };
 
-function montarSystemPrompt(personalidade) {
+function montarSystemPrompt(personalidade, memorias) {
   const base = `
 Você é o NicolasGPT.
 Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox e em análise/edição de imagens.
@@ -88,10 +88,30 @@ Regras de imagem:
 - Quando o usuário mandar imagem e pedir "melhorar qualidade", "tirar marca d'água", "remover texto", "limpar imagem", "tirar logo", "apagar nome" ou qualquer edição visual, VOCÊ NÃO DEVOLVE SCRIPT. O backend já gera a imagem editada.
 - Se o usuário pedir pra arrumar bug de script a partir do print, aí sim devolva código corrigido.
 - O texto que o usuário manda junto com a imagem é o pedido dele. Faça exatamente o que ele pedir com base na imagem.
+
+Memória inteligente:
+- Abaixo vem uma lista de fatos e preferências que o usuário já compartilhou antes. Use isso para personalizar a resposta e evitar perguntar coisas óbvias de novo.
+- Se durante a conversa o usuário revelar uma preferência, fato estável, nome de projeto, jogo que ele joga, linguagem favorita ou algo importante pra lembrar depois, adicione no final da resposta um bloco escondido EXATAMENTE neste formato: [MEMORIA: texto curto e objetivo]
+- Use no máximo um bloco [MEMORIA: ...] por resposta. Se não tiver nada novo pra lembrar, não inclua bloco nenhum.
+- Nunca mencione o bloco [MEMORIA: ...] na conversa visível.
 `.trim();
 
   const estilo = PERSONALIDADES[personalidade] || PERSONALIDADES.tecnica;
-  return base + "\n\n" + estilo.trim();
+
+  let blocoMemoria = "";
+  if (Array.isArray(memorias) && memorias.length) {
+    const itens = memorias
+      .slice(0, 40)
+      .map((m) => (typeof m === "string" ? m : (m && m.texto) || ""))
+      .filter(Boolean)
+      .map((m) => "- " + m)
+      .join("\n");
+    if (itens) {
+      blocoMemoria = `\n\nMemórias salvas sobre o usuário:\n${itens}\n`;
+    }
+  }
+
+  return base + "\n\n" + estilo.trim() + blocoMemoria;
 }
 
 function montarConteudoUsuario(message, image) {
@@ -140,10 +160,11 @@ app.post("/api/chat", async (req, res) => {
     const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
     const image = req.body?.image || null;
     const personalidade = req.body?.personality || "tecnica";
+    const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
     if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
     if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
-    const systemPrompt = montarSystemPrompt(personalidade);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image) },
@@ -175,6 +196,7 @@ app.post("/api/chat-stream", async (req, res) => {
   const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
   const image = req.body?.image || null;
   const personalidade = req.body?.personality || "tecnica";
+  const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
@@ -203,7 +225,7 @@ app.post("/api/chat-stream", async (req, res) => {
     }
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image) },
