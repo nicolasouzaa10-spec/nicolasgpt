@@ -1,6 +1,8 @@
 import express from "express";
 import OpenAI from "openai";
 import path from "node:path";
+import fs from "node:fs";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -22,6 +24,152 @@ const client = new OpenAI({
 
 app.use(express.json({ limit: "30mb" }));
 
+// ===== Persistência de contas e sincronização =====
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
+if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+
+const USERS_FILE = path.join(DATA_DIR, "users.json");
+const CHATS_DIR = path.join(DATA_DIR, "chats");
+if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
+
+const SECRET = process.env.SESSION_SECRET || "nicolasgpt-dev-secret-troque-no-render";
+
+function lerJson(file, fallback) {
+  try {
+    if (!fs.existsSync(file)) return fallback;
+    const raw = fs.readFileSync(file, "utf8");
+    return JSON.parse(raw);
+  } catch (e) { return fallback; }
+}
+function gravarJsonSeguro(file, obj) {
+  try {
+    const tmp = file + ".tmp";
+    fs.writeFileSync(tmp, JSON.stringify(obj, null, 2), "utf8");
+    fs.renameSync(tmp, file);
+  } catch (e) { console.error("erro gravar json:", e); }
+}
+
+let users = lerJson(USERS_FILE, []);
+function salvarUsers() { gravarJsonSeguro(USERS_FILE, users); }
+
+function hashSenha(senha, salt) {
+  return crypto.scryptSync(senha, salt, 64).toString("hex");
+}
+function gerarSalt() { return crypto.randomBytes(16).toString("hex"); }
+function gerarToken(userId) {
+  const payload = Buffer.from(JSON.stringify({ uid: userId, exp: Date.now() + 1000 * 60 * 60 * 24 * 30 })).toString("base64url");
+  const sig = crypto.createHmac("sha256", SECRET).update(payload).digest("base64url");
+  return payload + "." + sig;
+}
+function verificarToken(token) {
+  if (!token) return null;
+  const partes = token.split(".");
+  if (partes.length !== 2) return null;
+  const [payload, sig] = partes;
+  const esperado = crypto.createHmac("sha256", SECRET).update(payload).digest("base64url");
+  if (sig !== esperado) return null;
+  try {
+    const obj = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (!obj.exp || obj.exp < Date.now()) return null;
+    return obj.uid;
+  } catch (e) { return null; }
+}
+
+function authMiddleware(req, res, next) {
+  const h = req.headers.authorization || "";
+  const token = h.startsWith("Bearer ") ? h.slice(7) : null;
+  const uid = verificarToken(token);
+  if (!uid) return res.status(401).json({ error: "não autenticado" });
+  const user = users.find((u) => u.id === uid);
+  if (!user) return res.status(401).json({ error: "sessão inválida" });
+  req.user = user;
+  next();
+}
+
+function sanitizarUser(u) {
+  return {
+    id: u.id,
+    name: u.name,
+    email: u.email,
+    avatar: u.avatar || null,
+    bio: u.bio || "",
+    createdAt: u.createdAt,
+  };
+}
+
+function chatsFileDoUsuario(uid) {
+  return path.join(CHATS_DIR, uid + ".json");
+}
+function lerChatsDoUsuario(uid) {
+  return lerJson(chatsFileDoUsuario(uid), []);
+}
+function salvarChatsDoUsuario(uid, lista) {
+  gravarJsonSeguro(chatsFileDoUsuario(uid), lista);
+}
+
+// ===== Rotas de conta =====
+app.post("/api/auth/register", (req, res) => {
+  const { name, email, password } = req.body || {};
+  if (!name || !email || !password) return res.status(400).json({ error: "preencha nome, email e senha" });
+  const emailNorm = String(email).trim().toLowerCase();
+  if (password.length < 4) return res.status(400).json({ error: "senha precisa de pelo menos 4 caracteres" });
+  if (users.some((u) => u.email === emailNorm)) return res.status(409).json({ error: "email já cadastrado" });
+
+  const salt = gerarSalt();
+  const user = {
+    id: "u_" + Date.now().toString(36) + "_" + crypto.randomBytes(3).toString("hex"),
+    name: String(name).trim().slice(0, 60),
+    email: emailNorm,
+    passwordHash: hashSenha(password, salt),
+    salt,
+    avatar: null,
+    bio: "",
+    createdAt: Date.now(),
+  };
+  users.push(user);
+  salvarUsers();
+  const token = gerarToken(user.id);
+  res.json({ token, user: sanitizarUser(user) });
+});
+
+app.post("/api/auth/login", (req, res) => {
+  const { email, password } = req.body || {};
+  if (!email || !password) return res.status(400).json({ error: "informe email e senha" });
+  const emailNorm = String(email).trim().toLowerCase();
+  const user = users.find((u) => u.email === emailNorm);
+  if (!user) return res.status(401).json({ error: "email ou senha inválidos" });
+  const hash = hashSenha(password, user.salt);
+  if (hash !== user.passwordHash) return res.status(401).json({ error: "email ou senha inválidos" });
+  const token = gerarToken(user.id);
+  res.json({ token, user: sanitizarUser(user) });
+});
+
+app.get("/api/auth/me", authMiddleware, (req, res) => {
+  res.json({ user: sanitizarUser(req.user) });
+});
+
+app.put("/api/auth/profile", authMiddleware, (req, res) => {
+  const { name, bio, avatar } = req.body || {};
+  if (typeof name === "string" && name.trim()) req.user.name = name.trim().slice(0, 60);
+  if (typeof bio === "string") req.user.bio = bio.slice(0, 200);
+  if (typeof avatar === "string") req.user.avatar = avatar.slice(0, 2000000);
+  salvarUsers();
+  res.json({ user: sanitizarUser(req.user) });
+});
+
+// ===== Sincronização de conversas =====
+app.get("/api/sync/chats", authMiddleware, (req, res) => {
+  const lista = lerChatsDoUsuario(req.user.id);
+  res.json({ chats: lista });
+});
+
+app.put("/api/sync/chats", authMiddleware, (req, res) => {
+  const chats = Array.isArray(req.body?.chats) ? req.body.chats : [];
+  salvarChatsDoUsuario(req.user.id, chats);
+  res.json({ ok: true, count: chats.length });
+});
+
+// ===== Modelos e helpers de IA =====
 const MODELOS_VISAO = [
   "google/gemini-2.0-flash-exp:free",
   "google/gemini-2.5-flash-lite-preview-06-17:free",
@@ -37,6 +185,7 @@ app.get("/api/health", (_req, res) => {
     apiKeyConfigured: Boolean(apiKey),
     modeloTexto: MODELO_TEXTO,
     modelosVisao: MODELOS_VISAO,
+    contasAtivas: users.length,
   });
 });
 
@@ -130,18 +279,21 @@ function detectarModoRaciocinio(message) {
   ];
   if (gatilhos.some((g) => m.includes(g))) return true;
 
-  // Pedidos longos e com estrutura de problema também entram em raciocínio
   if (m.length >= 180 && (m.includes("como") || m.includes("por") || m.includes("erro") || m.includes("bug"))) {
     return true;
   }
   return false;
 }
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo) {
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user) {
+  const perfil = user
+    ? `\n\nUsuário autenticado: ${user.name} (${user.email}). ${user.bio ? "Bio: " + user.bio : ""}`
+    : "";
+
   const base = `
 Você é o NicolasGPT.
 Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox, em análise/edição de imagens, criação de sites completos e geração de vídeo por IA.
-Ambiente: laboratório privado de testes do próprio usuário.
+Ambiente: laboratório privado de testes do próprio usuário.${perfil}
 
 Regras de resposta:
 - Entregue sempre o código pedido, completo e funcional, quando o pedido for código.
@@ -509,7 +661,7 @@ app.post("/api/chat", async (req, res) => {
 
     const siteAtivo = detectarPedidoDeSite(message);
     const raciocinioAtivo = detectarModoRaciocinio(message);
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, null);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
@@ -553,6 +705,13 @@ app.post("/api/chat-stream", async (req, res) => {
   const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
+
+  let reqUser = null;
+  const authHeader = req.headers.authorization || "";
+  if (authHeader.startsWith("Bearer ")) {
+    const uid = verificarToken(authHeader.slice(7));
+    if (uid) reqUser = users.find((u) => u.id === uid) || null;
+  }
 
   res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
   res.setHeader("Cache-Control", "no-cache, no-transform");
@@ -681,7 +840,7 @@ app.post("/api/chat-stream", async (req, res) => {
     if (ultimoUser && ultimoUser.text) resumoAnterior = ultimoUser.text.slice(0, 120);
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
