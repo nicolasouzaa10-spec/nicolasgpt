@@ -36,9 +36,9 @@ const SECRET = process.env.SESSION_SECRET || "nicolasgpt-dev-secret-troque-no-re
 function sbHeaders(extra = {}) {
   return Object.assign({
     "apikey": SUPABASE_SERVICE_KEY,
-    "Authorization": "Bearer " + SUPABASE_SERVICE_KEY,
     "Content-Type": "application/json",
     "Prefer": "return=representation",
+    "User-Agent": "nicolasgpt-backend/1.0",
   }, extra);
 }
 
