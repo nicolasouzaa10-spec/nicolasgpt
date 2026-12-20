@@ -12,8 +12,8 @@ const apiKey = process.env.OPENROUTER_API_KEY;
 
 if (!apiKey) console.warn("Aviso: OPENROUTER_API_KEY não configurada.");
 
-const SUPABASE_URL = (process.env.SUPABASE_URL || "").replace(/\/+$/, "");
-const SUPABASE_SERVICE_KEY = process.env.SUPABASE_SERVICE_KEY || "";
+const SUPABASE_URL = (process.env.SUPABASE_URL || "").trim().replace(/\/+$/, "").replace(/\/rest\/v1$/i, "");
+const SUPABASE_SERVICE_KEY = (process.env.SUPABASE_SERVICE_KEY || "").trim();
 
 if (!SUPABASE_URL || !SUPABASE_SERVICE_KEY) {
   console.warn("AVISO: SUPABASE_URL ou SUPABASE_SERVICE_KEY não configurados. Persistência de contas e chats não vai funcionar.");
@@ -42,8 +42,19 @@ function sbHeaders(extra = {}) {
   }, extra);
 }
 
+function supabaseBaseValida() {
+  if (!SUPABASE_URL || !/^https?:\/\//i.test(SUPABASE_URL)) {
+    throw new Error("SUPABASE_URL ausente ou inválida. Configure https://SEUPROJETO.supabase.co no Render.");
+  }
+  if (!SUPABASE_SERVICE_KEY) {
+    throw new Error("SUPABASE_SERVICE_KEY ausente. Configure a Secret key do Supabase no Render.");
+  }
+  return SUPABASE_URL;
+}
+
 async function sbSelectUserByEmail(email) {
-  const url = `${SUPABASE_URL}/rest/v1/users?email=eq.${encodeURIComponent(email)}&limit=1`;
+  const base = supabaseBaseValida();
+  const url = `${base}/rest/v1/users?email=eq.${encodeURIComponent(email)}&limit=1`;
   const r = await fetch(url, { headers: sbHeaders() });
   if (!r.ok) throw new Error("supabase select user: " + r.status + " " + (await r.text()));
   const arr = await r.json();
@@ -51,7 +62,8 @@ async function sbSelectUserByEmail(email) {
 }
 
 async function sbSelectUserById(id) {
-  const url = `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(id)}&limit=1`;
+  const base = supabaseBaseValida();
+  const url = `${base}/rest/v1/users?id=eq.${encodeURIComponent(id)}&limit=1`;
   const r = await fetch(url, { headers: sbHeaders() });
   if (!r.ok) throw new Error("supabase select user id: " + r.status + " " + (await r.text()));
   const arr = await r.json();
@@ -59,7 +71,8 @@ async function sbSelectUserById(id) {
 }
 
 async function sbInsertUser(user) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/users`, {
+  const base = supabaseBaseValida();
+  const r = await fetch(`${base}/rest/v1/users`, {
     method: "POST",
     headers: sbHeaders(),
     body: JSON.stringify(user),
@@ -70,7 +83,8 @@ async function sbInsertUser(user) {
 }
 
 async function sbUpdateUser(id, patch) {
-  const url = `${SUPABASE_URL}/rest/v1/users?id=eq.${encodeURIComponent(id)}`;
+  const base = supabaseBaseValida();
+  const url = `${base}/rest/v1/users?id=eq.${encodeURIComponent(id)}`;
   const r = await fetch(url, {
     method: "PATCH",
     headers: sbHeaders(),
@@ -82,7 +96,8 @@ async function sbUpdateUser(id, patch) {
 }
 
 async function sbCountUsers() {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/users?select=id`, {
+  const base = supabaseBaseValida();
+  const r = await fetch(`${base}/rest/v1/users?select=id`, {
     headers: sbHeaders({ "Prefer": "count=exact", "Range-Unit": "items", "Range": "0-0" }),
   });
   const cr = r.headers.get("content-range") || "";
@@ -91,7 +106,8 @@ async function sbCountUsers() {
 }
 
 async function sbGetChats(uid) {
-  const url = `${SUPABASE_URL}/rest/v1/chats?user_id=eq.${encodeURIComponent(uid)}&limit=1`;
+  const base = supabaseBaseValida();
+  const url = `${base}/rest/v1/chats?user_id=eq.${encodeURIComponent(uid)}&limit=1`;
   const r = await fetch(url, { headers: sbHeaders() });
   if (!r.ok) throw new Error("supabase select chats: " + r.status + " " + (await r.text()));
   const arr = await r.json();
@@ -100,7 +116,8 @@ async function sbGetChats(uid) {
 }
 
 async function sbSaveChats(uid, data) {
-  const url = `${SUPABASE_URL}/rest/v1/chats?user_id=eq.${encodeURIComponent(uid)}`;
+  const base = supabaseBaseValida();
+  const url = `${base}/rest/v1/chats?user_id=eq.${encodeURIComponent(uid)}`;
   const check = await fetch(url, { headers: sbHeaders() });
   const arr = check.ok ? await check.json() : [];
   if (arr && arr.length) {
@@ -111,7 +128,7 @@ async function sbSaveChats(uid, data) {
     });
     if (!r.ok) throw new Error("supabase update chats: " + r.status + " " + (await r.text()));
   } else {
-    const r = await fetch(`${SUPABASE_URL}/rest/v1/chats`, {
+    const r = await fetch(`${base}/rest/v1/chats`, {
       method: "POST",
       headers: sbHeaders(),
       body: JSON.stringify({ user_id: uid, data, updated_at: Date.now() }),
@@ -275,6 +292,168 @@ app.put("/api/sync/chats", authMiddleware, async (req, res) => {
   }
 });
 
+// ===== Leitor de links =====
+const MAX_LINKS_POR_MSG = 5;
+const MAX_CHARS_POR_LINK = 12000;
+
+function extrairLinksDoTexto(texto) {
+  if (!texto) return [];
+  const regex = /https?:\/\/[^\s<>"'`)\]]+/gi;
+  const achados = texto.match(regex) || [];
+  const limpos = [];
+  const vistos = new Set();
+  for (const raw of achados) {
+    let u = raw.trim().replace(/[.,;:!?]+$/, "");
+    if (!/^https?:\/\//i.test(u)) continue;
+    try {
+      const parsed = new URL(u);
+      if (!parsed.hostname.includes(".")) continue;
+      const norm = parsed.toString();
+      if (!vistos.has(norm)) { vistos.add(norm); limpos.push(norm); }
+    } catch (e) {}
+    if (limpos.length >= MAX_LINKS_POR_MSG) break;
+  }
+  return limpos;
+}
+
+function entidadesHtmlBasicas(s) {
+  return String(s)
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(parseInt(n, 10)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
+}
+
+function htmlParaTextoLimpo(html) {
+  let h = String(html || "");
+  h = h.replace(/<script[\s\S]*?<\/script>/gi, " ");
+  h = h.replace(/<style[\s\S]*?<\/style>/gi, " ");
+  h = h.replace(/<noscript[\s\S]*?<\/noscript>/gi, " ");
+  h = h.replace(/<svg[\s\S]*?<\/svg>/gi, " ");
+  h = h.replace(/<iframe[\s\S]*?<\/iframe>/gi, " ");
+  h = h.replace(/<!--[\s\S]*?-->/g, " ");
+  h = h.replace(/<(br|hr|p|div|section|article|li|tr|h[1-6]|blockquote)[^>]*>/gi, "\n");
+  h = h.replace(/<\/(p|div|section|article|li|tr|h[1-6]|blockquote)>/gi, "\n");
+  h = h.replace(/<[^>]+>/g, " ");
+  h = entidadesHtmlBasicas(h);
+  h = h.replace(/[ \t\r\f\v]+/g, " ");
+  h = h.replace(/\n[ \t]+/g, "\n");
+  h = h.replace(/\n{3,}/g, "\n\n");
+  return h.trim();
+}
+
+function extrairTitulo(html) {
+  const m = String(html || "").match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+  if (!m) return "";
+  return entidadesHtmlBasicas(m[1].replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim().slice(0, 200);
+}
+
+function extrairDescricao(html) {
+  const s = String(html || "");
+  const m = s.match(/<meta[^>]+name=["']description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i)
+        || s.match(/<meta[^>]+content=["']([\s\S]*?)["'][^>]+name=["']description["'][^>]*>/i)
+        || s.match(/<meta[^>]+property=["']og:description["'][^>]+content=["']([\s\S]*?)["'][^>]*>/i);
+  if (!m) return "";
+  return entidadesHtmlBasicas(m[1]).replace(/\s+/g, " ").trim().slice(0, 400);
+}
+
+function urlsDeMidiaNoHtml(html) {
+  const s = String(html || "");
+  const urls = [];
+  const add = (u) => { if (u && !urls.includes(u) && urls.length < 6) urls.push(u); };
+  let m;
+  const og = /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/gi;
+  while ((m = og.exec(s))) add(entidadesHtmlBasicas(m[1]));
+  const tw = /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/gi;
+  while ((m = tw.exec(s))) add(entidadesHtmlBasicas(m[1]));
+  return urls;
+}
+
+async function lerUrlUnica(url) {
+  const inicio = Date.now();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 15000);
+  try {
+    const r = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      signal: controller.signal,
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; NicolasGPT-LinkReader/1.0; +https://nicolasgpt.onrender.com)",
+        "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+      },
+    });
+    clearTimeout(timer);
+
+    const contentType = (r.headers.get("content-type") || "").toLowerCase();
+    const finalUrl = r.url || url;
+
+    if (!r.ok) {
+      return { ok: false, url: finalUrl, status: r.status, error: "HTTP " + r.status, titulo: "", descricao: "", texto: "", imagens: [], ms: Date.now() - inicio };
+    }
+
+    if (contentType.includes("application/json")) {
+      const raw = await r.text();
+      const texto = raw.length > MAX_CHARS_POR_LINK ? raw.slice(0, MAX_CHARS_POR_LINK) + "\n...(cortado)" : raw;
+      return { ok: true, url: finalUrl, status: r.status, titulo: "", descricao: "conteúdo JSON", texto, imagens: [], tipo: "json", ms: Date.now() - inicio };
+    }
+
+    if (contentType.includes("text/plain") || contentType.includes("text/markdown")) {
+      const raw = await r.text();
+      const texto = raw.length > MAX_CHARS_POR_LINK ? raw.slice(0, MAX_CHARS_POR_LINK) + "\n...(cortado)" : raw;
+      return { ok: true, url: finalUrl, status: r.status, titulo: "", descricao: "texto puro", texto, imagens: [], tipo: "texto", ms: Date.now() - inicio };
+    }
+
+    const html = await r.text();
+    const titulo = extrairTitulo(html);
+    const descricao = extrairDescricao(html);
+    const imagens = urlsDeMidiaNoHtml(html);
+    let texto = htmlParaTextoLimpo(html);
+    if (texto.length > MAX_CHARS_POR_LINK) texto = texto.slice(0, MAX_CHARS_POR_LINK) + "\n...(conteúdo cortado em " + MAX_CHARS_POR_LINK + " caracteres)";
+    return { ok: true, url: finalUrl, status: r.status, titulo, descricao, texto, imagens, tipo: "html", ms: Date.now() - inicio };
+  } catch (e) {
+    clearTimeout(timer);
+    return { ok: false, url, status: 0, error: e?.name === "AbortError" ? "tempo esgotado (15s)" : (e?.message || "erro de rede"), titulo: "", descricao: "", texto: "", imagens: [], ms: Date.now() - inicio };
+  }
+}
+
+async function lerLinksDoTexto(texto) {
+  const links = extrairLinksDoTexto(texto);
+  if (!links.length) return { ativo: false, links: [], paginas: [] };
+  const paginas = [];
+  for (const u of links) {
+    const p = await lerUrlUnica(u);
+    paginas.push(p);
+  }
+  return { ativo: true, links, paginas };
+}
+
+function montarBlocoLeituraDeLinks(leitura) {
+  if (!leitura || !leitura.ativo || !leitura.paginas.length) return "";
+  const partes = [];
+  partes.push("\n\n=== LEITOR DE LINKS (páginas enviadas pelo usuário) ===");
+  partes.push("Você recebeu o conteúdo real das páginas abaixo. Use esse conteúdo como fonte principal da resposta, resuma ou responda exatamente o que o usuário pedir sobre elas. Não invente informação que não esteja no texto e, se um link falhou, avise qual e o motivo.");
+  leitura.paginas.forEach((p, i) => {
+    partes.push(`\n--- LINK ${i + 1}: ${p.url} ---`);
+    if (!p.ok) {
+      partes.push(`[FALHA AO LER] status=${p.status} motivo=${p.error}`);
+      return;
+    }
+    if (p.titulo) partes.push("Título: " + p.titulo);
+    if (p.descricao) partes.push("Descrição: " + p.descricao);
+    if (p.imagens && p.imagens.length) partes.push("Imagens destacadas: " + p.imagens.join(" | "));
+    partes.push("Conteúdo extraído:");
+    partes.push(p.texto || "(sem texto extraído)");
+  });
+  partes.push("=== FIM DO LEITOR DE LINKS ===\n");
+  return partes.join("\n");
+}
+
 // ===== Helpers IA =====
 const MODELOS_VISAO = [
   "google/gemini-2.0-flash-exp:free",
@@ -295,6 +474,7 @@ app.get("/api/health", async (_req, res) => {
     modelosVisao: MODELOS_VISAO,
     contasAtivas: contas,
     supabaseConfigurado: Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY),
+    leitorDeLinks: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -330,7 +510,7 @@ function detectarModoRaciocinio(message) {
   return m.length >= 180 && (m.includes("como") || m.includes("por") || m.includes("erro") || m.includes("bug"));
 }
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user) {
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user, leituraLinks) {
   const perfil = user ? `\n\nUsuário autenticado: ${user.name} (${user.email}). ${user.bio ? "Bio: " + user.bio : ""}` : "";
   const base = `
 Você é o NicolasGPT.
@@ -348,6 +528,11 @@ Regras de imagem:
 - Se receber imagem e pedir "melhorar qualidade", "tirar marca d'água", "remover texto", "limpar imagem", "tirar logo", "apagar nome", VOCÊ NÃO DEVOLVE SCRIPT. O backend já gera a imagem editada.
 - Se pedir pra arrumar bug de script a partir do print, devolva código corrigido.
 - O texto junto com a imagem é o pedido. Faça exatamente o que ele pedir.
+
+Leitor de links:
+- Se o usuário mandar um ou mais links, o backend extrai o texto real das páginas e injeta neste prompt na seção "LEITOR DE LINKS".
+- Use esse conteúdo como fonte da resposta. Resuma, responda perguntas, compare páginas, critique o que o usuário pedir, sempre citando o link.
+- Se um link falhar na leitura, diga qual falhou e por quê; não invente conteúdo para ele.
 
 Criação de sites:
 - Quando o pedido for site, página web, landing page, portfólio, loja, painel ou app web, devolva em UM ÚNICO bloco \`\`\`html com HTML, CSS e JS embutidos.
@@ -383,11 +568,12 @@ Memória inteligente:
     }
   }
 
+  let blocoLinks = montarBlocoLeituraDeLinks(leituraLinks);
   let blocoSite = siteAtivo ? `\n\nModo Criador de Sites ATIVADO. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html.` : "";
   let blocoMudanca = mudouAssunto ? `\n\nATENÇÃO: mudou de assunto. Trate como tópico novo, sem arrastar o antigo.` + (resumoAnterior ? `\n(Resumo do tema anterior: ${resumoAnterior})` : "") : "";
   let blocoRaciocinio = raciocinioAtivo ? `\n\nMODO RACIOCÍNIO ATIVADO: comece com bloco [PENSAMENTO: análise passo a passo, hipóteses, verificação, decisão]\nDepois entregue a resposta final limpa.` : "";
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoLinks + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
 }
 
 function montarConteudoUsuario(message, image, historicoRecente) {
@@ -549,6 +735,7 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
     if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
     if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
+    const leituraLinks = message ? await lerLinksDoTexto(message) : { ativo: false, links: [], paginas: [] };
     const mudouAssunto = detectarMudancaDeAssunto(historicoRecente, message);
     let resumoAnterior = "";
     if (mudouAssunto && historicoRecente.length) {
@@ -560,7 +747,7 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
 
     const siteAtivo = detectarPedidoDeSite(message);
     const raciocinioAtivo = detectarModoRaciocinio(message);
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, req.user);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, req.user, leituraLinks);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
@@ -571,7 +758,7 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
       try {
         const completion = await tentarModelo(modelo, messages, false);
         const reply = completion?.choices?.[0]?.message?.content;
-        if (reply && reply.trim()) return res.json({ reply, model: modelo, personality: personalidade, sources: pesquisa.resultados, topicChanged: mudouAssunto, reasoning: raciocinioAtivo });
+        if (reply && reply.trim()) return res.json({ reply, model: modelo, personality: personalidade, sources: pesquisa.resultados, topicChanged: mudouAssunto, reasoning: raciocinioAtivo, linksLidos: leituraLinks.paginas.map((p) => ({ url: p.url, ok: p.ok, titulo: p.titulo, status: p.status })) });
         ultimoErro = "resposta vazia";
       } catch (e) { ultimoErro = e?.error?.message || e?.message || String(e); console.error(`modelo ${modelo} falhou:`, ultimoErro); }
     }
@@ -655,6 +842,18 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     } catch (e) { console.error("erro gerarImagem no stream:", e); }
   }
 
+  let leituraLinks = { ativo: false, links: [], paginas: [] };
+  if (message) {
+    const links = extrairLinksDoTexto(message);
+    if (links.length) {
+      try {
+        res.write(`data: ${JSON.stringify({ status: "Lendo " + links.length + " link(s)..." })}\n\n`);
+        leituraLinks = await lerLinksDoTexto(message);
+        res.write(`data: ${JSON.stringify({ linksLidos: leituraLinks.paginas.map((p) => ({ url: p.url, ok: p.ok, titulo: p.titulo, status: p.status })) })}\n\n`);
+      } catch (e) { console.error("erro leitor links:", e); }
+    }
+  }
+
   let pesquisa = { ativa: false, resultados: [] };
   if (usarPesquisa && message) {
     try {
@@ -681,7 +880,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     if (u && u.text) resumoAnterior = u.text.slice(0, 120);
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
