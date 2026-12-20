@@ -1478,7 +1478,19 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
 
     if (!resp.ok) {
       let errTxt = 'erro ' + resp.status;
-      try { const j = await resp.json(); if (j.error) errTxt = j.error; } catch (e) {}
+      let precisaLogin = false;
+      try {
+        const j = await resp.json();
+        if (j.error) errTxt = j.error;
+        if (j.requireLogin) precisaLogin = true;
+      } catch (e) {}
+      if (resp.status === 401 || precisaLogin) {
+        tokenAtual = null;
+        usuarioAtual = null;
+        localStorage.removeItem(TOKEN_KEY);
+        atualizarIconeConta();
+        throw new Error('login necessário — toque no 👤 pra entrar ou criar conta');
+      }
       throw new Error(errTxt);
     }
 
@@ -1669,6 +1681,13 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
 }
 
 async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
+  if (!tokenAtual) {
+    addMsg('bot', '<div class="bubble"><span style="color:#ff9a9a">Você precisa entrar ou criar uma conta para usar o NicolasGPT.</span><div style="margin-top:10px"><button id="loginPromptBtnEdit" class="new-chat-btn" style="display:inline-block;width:auto;padding:8px 16px">Entrar / Criar conta</button></div></div>');
+    const btn = document.getElementById('loginPromptBtnEdit');
+    if (btn) btn.onclick = function() { abrirModalConta(); };
+    chat.scrollTop = chat.scrollHeight;
+    return;
+  }
   const conv = getConversaAtual();
   if (!conv) return;
   msgObj.text = novoTexto;
@@ -1714,6 +1733,16 @@ async function enviar() {
   if (enviando) return;
   const texto = promptEl.value.trim();
   if (!texto && !imagemAnexada) return;
+
+  // BLOQUEIO: precisa estar logado
+  if (!tokenAtual) {
+    addMsg('bot', '<div class="bubble"><span style="color:#ff9a9a">Você precisa entrar ou criar uma conta para usar o NicolasGPT.</span><div style="margin-top:10px"><button id="loginPromptBtn" class="new-chat-btn" style="display:inline-block;width:auto;padding:8px 16px">Entrar / Criar conta</button></div></div>');
+    const btn = document.getElementById('loginPromptBtn');
+    if (btn) btn.onclick = function() { abrirModalConta(); };
+    chat.scrollTop = chat.scrollHeight;
+    return;
+  }
+
   const imagemParaHistorico = imagemAnexada ? imagemAnexada.dataUrl : null;
   let userHtml = '<div class="bubble">';
   if (imagemAnexada) userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
