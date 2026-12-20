@@ -71,7 +71,7 @@ Estilo de resposta: ADOLESCENTE / MEME.
 `,
 };
 
-function montarSystemPrompt(personalidade, memorias) {
+function montarSystemPrompt(personalidade, memorias, pesquisa) {
   const base = `
 Você é o NicolasGPT.
 Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox e em análise/edição de imagens.
@@ -106,12 +106,23 @@ Memória inteligente:
       .filter(Boolean)
       .map((m) => "- " + m)
       .join("\n");
-    if (itens) {
-      blocoMemoria = `\n\nMemórias salvas sobre o usuário:\n${itens}\n`;
+    if (itens) blocoMemoria = `\n\nMemórias salvas sobre o usuário:\n${itens}\n`;
+  }
+
+  let blocoPesquisa = "";
+  if (pesquisa && pesquisa.ativa) {
+    const resultados = Array.isArray(pesquisa.resultados) ? pesquisa.resultados : [];
+    if (resultados.length) {
+      const linhas = resultados
+        .map((r, i) => `[${i + 1}] Título: ${r.title}\nURL: ${r.url}\nResumo: ${r.snippet}`)
+        .join("\n\n");
+      blocoPesquisa = `\n\nResultados de pesquisa na internet (use como fonte e cite os links/URLs quando usar a informação):\n${linhas}\n\nQuando usar dados da pesquisa, mencione as fontes no final da resposta com uma seção "Fontes:" listando os links.`;
+    } else {
+      blocoPesquisa = `\n\nO usuário ativou a pesquisa na internet, mas nenhum resultado foi encontrado. Avise isso com clareza.`;
     }
   }
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria;
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa;
 }
 
 function montarConteudoUsuario(message, image) {
@@ -146,6 +157,64 @@ function detectarPedidoDeImagem(message) {
   return chaves.some((k) => m.includes(k));
 }
 
+async function pesquisarWeb(query) {
+  const resultados = [];
+  try {
+    const ddgUrl = "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query);
+    const r = await fetch(ddgUrl, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (compatible; NicolasGPT/1.0)",
+        "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+      },
+    });
+    if (r.ok) {
+      const html = await r.text();
+      const regex = /<a[^>]*class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?<a[^>]*class="result__snippet"[^>]*>([\s\S]*?)<\/a>/gi;
+      let m;
+      let count = 0;
+      while ((m = regex.exec(html)) && count < 6) {
+        const href = m[1];
+        const title = m[2].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+        const snippet = m[3].replace(/<[^>]+>/g, "").replace(/\s+/g, " ").trim();
+        let url = href;
+        try {
+          if (href.startsWith("//duckduckgo.com/l/?uddg=")) {
+            url = decodeURIComponent(href.split("uddg=")[1].split("&")[0]);
+          }
+        } catch (_) {}
+        if (title && url) {
+          resultados.push({ title, url, snippet });
+          count++;
+        }
+      }
+    }
+  } catch (e) {
+    console.error("erro pesquisa DDG:", e);
+  }
+
+  if (!resultados.length) {
+    try {
+      const wikiUrl = "https://pt.wikipedia.org/w/api.php?action=query&list=search&srsearch=" + encodeURIComponent(query) + "&format=json&utf8=1&srlimit=4";
+      const r = await fetch(wikiUrl, { headers: { "User-Agent": "NicolasGPT/1.0" } });
+      if (r.ok) {
+        const data = await r.json();
+        const arr = data?.query?.search || [];
+        arr.forEach((item) => {
+          resultados.push({
+            title: item.title,
+            url: "https://pt.wikipedia.org/wiki/" + encodeURIComponent(item.title.replace(/ /g, "_")),
+            snippet: (item.snippet || "").replace(/<[^>]+>/g, "").trim(),
+          });
+        });
+      }
+    } catch (e) {
+      console.error("erro pesquisa Wikipedia:", e);
+    }
+  }
+
+  return resultados.slice(0, 6);
+}
+
 async function tentarModelo(modelo, messages, stream) {
   return await client.chat.completions.create({
     model: modelo,
@@ -161,10 +230,17 @@ app.post("/api/chat", async (req, res) => {
     const image = req.body?.image || null;
     const personalidade = req.body?.personality || "tecnica";
     const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
+    const usarPesquisa = Boolean(req.body?.search);
     if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
     if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
-    const systemPrompt = montarSystemPrompt(personalidade, memorias);
+    let pesquisa = { ativa: false, resultados: [] };
+    if (usarPesquisa && message) {
+      const resultados = await pesquisarWeb(message);
+      pesquisa = { ativa: true, resultados };
+    }
+
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image) },
@@ -177,7 +253,12 @@ app.post("/api/chat", async (req, res) => {
         const completion = await tentarModelo(modelo, messages, false);
         const reply = completion?.choices?.[0]?.message?.content;
         if (reply && reply.trim()) {
-          return res.json({ reply, model: modelo, personality: personalidade });
+          return res.json({
+            reply,
+            model: modelo,
+            personality: personalidade,
+            sources: pesquisa.resultados,
+          });
         }
         ultimoErro = "resposta vazia";
       } catch (e) {
@@ -197,6 +278,7 @@ app.post("/api/chat-stream", async (req, res) => {
   const image = req.body?.image || null;
   const personalidade = req.body?.personality || "tecnica";
   const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
+  const usarPesquisa = Boolean(req.body?.search);
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
@@ -209,6 +291,19 @@ app.post("/api/chat-stream", async (req, res) => {
   const heartbeat = setInterval(() => {
     try { res.write(": ping\n\n"); } catch (_) {}
   }, 15000);
+
+  let pesquisa = { ativa: false, resultados: [] };
+  if (usarPesquisa && message) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Pesquisando na internet..." })}\n\n`);
+      const resultados = await pesquisarWeb(message);
+      pesquisa = { ativa: true, resultados };
+      res.write(`data: ${JSON.stringify({ sources: resultados })}\n\n`);
+    } catch (e) {
+      console.error("erro pesquisa:", e);
+      pesquisa = { ativa: true, resultados: [] };
+    }
+  }
 
   const pediuImagem = image && detectarPedidoDeImagem(message);
   if (pediuImagem) {
@@ -225,7 +320,7 @@ app.post("/api/chat-stream", async (req, res) => {
     }
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image) },
