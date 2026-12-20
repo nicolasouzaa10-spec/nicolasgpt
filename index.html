@@ -49,18 +49,20 @@
   .attach-preview img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); }
   .attach-preview span { font-size: 12px; color: #9fb6e8; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attach-preview button { background: rgba(255,80,80,0.18); border: 1px solid rgba(255,80,80,0.4); color: #ff8a8a; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 13px; }
-  .input-row { display: flex; gap: 8px; align-items: flex-end; }
-  .composer { flex: 1; position: relative; background: #111420; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; display: flex; align-items: flex-end; padding: 6px 8px 6px 6px; transition: border-color .2s; }
+  .input-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .input-row::-webkit-scrollbar { display: none; }
+  .composer { flex: 1; min-width: 150px; position: relative; background: #111420; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; display: flex; align-items: flex-end; padding: 6px 8px 6px 6px; transition: border-color .2s; }
   .composer:focus-within { border-color: rgba(110,168,255,0.5); }
   .plus-btn { width: 36px; height: 36px; border-radius: 12px; border: none; background: rgba(110,168,255,0.14); color: #8bb8ff; font-size: 22px; font-weight: 400; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; transition: .2s; line-height: 1; }
   .plus-btn:hover { background: rgba(110,168,255,0.26); }
   #prompt { flex: 1; background: transparent; border: none; outline: none; color: #eef1f7; font-size: 15px; font-family: inherit; resize: none; max-height: 120px; line-height: 1.45; padding: 9px 6px; }
   #prompt::placeholder { color: #5e667a; }
-  .tool-toggle { height: 50px; padding: 0 10px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); background: #111420; color: #8c94ab; font-size: 12px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 5px; flex-shrink: 0; transition: .2s; }
+  .tool-toggle { height: 50px; padding: 0 9px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); background: #111420; color: #8c94ab; font-size: 11.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 4px; flex-shrink: 0; transition: .2s; }
   .tool-toggle:hover { border-color: rgba(110,168,255,0.45); color: #bfd3ff; }
   .tool-toggle.active { background: rgba(74,222,128,0.16); border-color: rgba(74,222,128,0.6); color: #86efac; box-shadow: 0 0 0 1px rgba(74,222,128,0.2); }
   .tool-toggle.img-active { background: rgba(236,72,153,0.18); border-color: rgba(236,72,153,0.6); color: #f9a8d4; box-shadow: 0 0 0 1px rgba(236,72,153,0.25); }
-  #send { height: 50px; padding: 0 18px; border-radius: 16px; border: none; background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: .2s; flex-shrink: 0; align-self: flex-end; box-shadow: 0 4px 18px rgba(86,130,255,0.3); }
+  .tool-toggle.site-active { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.6); color: #7dd3fc; box-shadow: 0 0 0 1px rgba(56,189,248,0.25); }
+  #send { height: 50px; padding: 0 16px; border-radius: 16px; border: none; background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: .2s; flex-shrink: 0; align-self: flex-end; box-shadow: 0 4px 18px rgba(86,130,255,0.3); }
   #send:hover { filter: brightness(1.08); }
   #send:disabled { opacity: 0.45; cursor: not-allowed; filter: none; box-shadow: none; }
   .gallery-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; display: none; align-items: flex-end; justify-content: center; padding: 16px; backdrop-filter: blur(6px); }
@@ -81,6 +83,22 @@
   .sources-box strong { display: block; color: #8bb8ff; margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
   .sources-box a { display: block; color: #9fe2ff; text-decoration: none; margin: 4px 0; line-height: 1.4; word-break: break-word; }
   .sources-box a:hover { text-decoration: underline; }
+
+  /* Botão de prévia de site dentro do bloco de código */
+  .site-actions { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
+  .preview-site-btn { background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 5px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: .2s; }
+  .preview-site-btn:hover { background: rgba(56,189,248,0.3); color: #bae6fd; }
+
+  /* Modal de prévia de site */
+  .site-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 160; display: none; flex-direction: column; padding: 10px; backdrop-filter: blur(5px); }
+  .site-modal.show { display: flex; }
+  .site-modal-box { background: #0d1018; border: 1px solid rgba(110,168,255,0.35); border-radius: 16px; width: 100%; max-width: 900px; margin: 0 auto; flex: 1; display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 20px); }
+  .site-modal-head { padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.08); display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .site-modal-head h3 { font-size: 14px; color: #7dd3fc; font-weight: 700; }
+  .site-modal-actions { display: flex; align-items: center; gap: 6px; }
+  .site-modal-actions a, .site-modal-actions button { background: rgba(110,168,255,0.14); border: 1px solid rgba(110,168,255,0.4); color: #9fc6ff; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; }
+  .site-modal-body { flex: 1; background: #fff; position: relative; min-height: 300px; }
+  .site-modal-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 
   .history-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 120; display: none; backdrop-filter: blur(4px); }
   .history-overlay.show { display: block; }
@@ -157,7 +175,10 @@
         <span>🌐</span><span>Pesquisar</span>
       </button>
       <button class="tool-toggle" id="imagegenToggle" title="Ativar/desativar gerador de imagens">
-        <span>🎨</span><span>Criar img</span>
+        <span>🎨</span><span>Img</span>
+      </button>
+      <button class="tool-toggle" id="sitegenToggle" title="Ativar/desativar criador de sites">
+        <span>&lt;/&gt;</span><span>Site</span>
       </button>
       <button id="send">Enviar</button>
     </div>
@@ -187,6 +208,22 @@
     <div class="memory-footer">
       <input id="memoryInput" placeholder="Adicionar memória manual...">
       <button id="memoryAddBtn">Adicionar</button>
+    </div>
+  </div>
+</div>
+
+<div class="site-modal" id="siteModal">
+  <div class="site-modal-box">
+    <div class="site-modal-head">
+      <h3>Prévia do site</h3>
+      <div class="site-modal-actions">
+        <a id="siteOpenNewTab" target="_blank" rel="noopener noreferrer">Abrir em nova aba</a>
+        <a id="siteDownloadHtml" download="site.html">Baixar HTML</a>
+        <button id="siteModalClose">✕</button>
+      </div>
+    </div>
+    <div class="site-modal-body">
+      <iframe id="sitePreviewFrame" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-same-origin"></iframe>
     </div>
   </div>
 </div>
@@ -240,11 +277,18 @@ const memoryInput = document.getElementById('memoryInput');
 const memoryAddBtn = document.getElementById('memoryAddBtn');
 const searchToggle = document.getElementById('searchToggle');
 const imagegenToggle = document.getElementById('imagegenToggle');
+const sitegenToggle = document.getElementById('sitegenToggle');
+const siteModal = document.getElementById('siteModal');
+const siteModalClose = document.getElementById('siteModalClose');
+const sitePreviewFrame = document.getElementById('sitePreviewFrame');
+const siteOpenNewTab = document.getElementById('siteOpenNewTab');
+const siteDownloadHtml = document.getElementById('siteDownloadHtml');
 
 let imagemAnexada = null;
 let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica';
 let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
 let gerarImagemAtiva = localStorage.getItem('nicolasgpt_imagegen') === '1';
+let criarSiteAtivo = localStorage.getItem('nicolasgpt_sitegen') === '1';
 
 function aplicarEstadoPesquisa() {
   searchToggle.classList.toggle('active', pesquisaAtiva);
@@ -269,6 +313,50 @@ imagegenToggle.onclick = function() {
   localStorage.setItem('nicolasgpt_imagegen', gerarImagemAtiva ? '1' : '0');
   aplicarEstadoImagem();
 };
+
+function aplicarEstadoSite() {
+  sitegenToggle.classList.toggle('site-active', criarSiteAtivo);
+  sitegenToggle.title = criarSiteAtivo ? 'Criador de sites ligado (clique para desligar)' : 'Criador de sites desligado (clique para ligar)';
+}
+aplicarEstadoSite();
+
+sitegenToggle.onclick = function() {
+  criarSiteAtivo = !criarSiteAtivo;
+  localStorage.setItem('nicolasgpt_sitegen', criarSiteAtivo ? '1' : '0');
+  aplicarEstadoSite();
+};
+
+// ===== Prévia de site =====
+let blobsParaRevogar = [];
+
+function abrirPreviaSite(htmlCode) {
+  const html = htmlCode && htmlCode.trim().startsWith("<!DOCTYPE") || /^\s*<html/i.test(htmlCode || "")
+    ? htmlCode
+    : '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body>' + (htmlCode || '') + '</body></html>';
+
+  sitePreviewFrame.srcdoc = html;
+
+  try {
+    const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    blobsParaRevogar.push(url);
+    siteOpenNewTab.href = url;
+    siteDownloadHtml.href = url;
+  } catch (e) {}
+
+  siteModal.classList.add('show');
+}
+
+siteModalClose.onclick = function() {
+  siteModal.classList.remove('show');
+  sitePreviewFrame.srcdoc = "";
+};
+siteModal.addEventListener('click', function(e) {
+  if (e.target === siteModal) {
+    siteModal.classList.remove('show');
+    sitePreviewFrame.srcdoc = "";
+  }
+});
 
 // ===== Memória Inteligente =====
 const MEMORY_KEY = 'nicolasgpt_memories_v1';
@@ -589,7 +677,8 @@ function renderTexto(texto) {
   const blocos = [];
   html = html.replace(/```(\w+)?\n?([\s\S]*?)```/g, function(m, lang, code) {
     const idx = blocos.length;
-    blocos.push({ code: code.trim() });
+    const isHtml = (lang && /^html?$/i.test(lang)) || /^\s*<!doctype html/i.test(code) || /^\s*<html/i.test(code);
+    blocos.push({ code: code.trim(), isHtml: isHtml });
     return '§§BLOCO' + idx + '§§';
   });
   html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
@@ -597,9 +686,13 @@ function renderTexto(texto) {
   html = html.replace(/\n/g, '<br>');
   html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
     const i = parseInt(idx);
-    const codigo = blocos[i] ? blocos[i].code : '';
-    return '<div class="code-wrap"><pre><code>' + codigo + '</code></pre>' +
-           '<button class="copy-code-btn" data-code-idx="' + i + '">📋 Copiar</button></div>';
+    const b = blocos[i] || { code: '', isHtml: false };
+    const previewBtn = b.isHtml
+      ? '<button class="preview-site-btn" data-preview-idx="' + i + '">👁 Prévia</button>'
+      : '';
+    return '<div class="code-wrap">' + previewBtn +
+           '<button class="copy-code-btn" data-code-idx="' + i + '">📋 Copiar</button>' +
+           '<pre><code>' + b.code + '</code></pre></div>';
   });
   return { html, blocos };
 }
@@ -613,6 +706,14 @@ function aplicarRender(el, texto) {
       const idx = parseInt(btn.dataset.codeIdx);
       const bloco = blocos[idx];
       if (bloco) { btn.dataset.original = '📋 Copiar'; copiarTexto(bloco.code, btn); }
+    };
+  });
+  el.querySelectorAll('.preview-site-btn').forEach(function(btn) {
+    btn.onclick = function(e) {
+      e.stopPropagation();
+      const idx = parseInt(btn.dataset.previewIdx);
+      const bloco = blocos[idx];
+      if (bloco) abrirPreviaSite(bloco.code);
     };
   });
 }
@@ -771,7 +872,8 @@ async function enviar() {
     personality: personalidadeAtual,
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
-    imagegen: gerarImagemAtiva
+    imagegen: gerarImagemAtiva,
+    sitegen: criarSiteAtivo
   };
 
   promptEl.value = '';
@@ -807,6 +909,7 @@ async function enviar() {
   let ultimoHtmlRender = '';
   let imagemGerada = null;
   let sourcesRecebidas = [];
+  let htmlSiteDetectado = null;
 
   function entrarModoCoding() {
     if (modoCoding) return;
@@ -930,6 +1033,23 @@ async function enviar() {
       }
       const fb = renderFontes(sourcesRecebidas);
       if (fb) contentEl.appendChild(fb);
+
+      // Detecta bloco HTML grande e adiciona botão "Abrir prévia"
+      const htmlMatch = textoLimpo.match(/```html\s*\n([\s\S]*?)```/i);
+      const htmlPuro = htmlMatch ? htmlMatch[1] : (/<!DOCTYPE html/i.test(textoLimpo) ? textoLimpo : null);
+      if (htmlPuro) {
+        htmlSiteDetectado = htmlPuro;
+        const barra = document.createElement('div');
+        barra.style.marginTop = '10px';
+        barra.style.display = 'flex';
+        barra.style.gap = '8px';
+        const btnPrev = document.createElement('button');
+        btnPrev.textContent = '👁 Abrir prévia do site';
+        btnPrev.className = 'preview-site-btn';
+        btnPrev.onclick = function() { abrirPreviaSite(htmlPuro); };
+        barra.appendChild(btnPrev);
+        contentEl.appendChild(barra);
+      }
     }
 
     const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : textoLimpo;
