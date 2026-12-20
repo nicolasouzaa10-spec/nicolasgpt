@@ -7,18 +7,21 @@
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #090b12; color: #eef1f7; min-height: 100vh; display: flex; flex-direction: column; }
-  .app { max-width: 720px; width: 100%; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; }
-  header { padding: 22px 22px 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-  .title h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.8px; background: linear-gradient(90deg, #4be3ff, #6ea8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
-  .title p { font-size: 13px; color: #7c8499; margin-top: 2px; }
+  .app { max-width: 720px; width: 100%; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; position: relative; }
+  header { padding: 18px 18px 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .title h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.8px; background: linear-gradient(90deg, #4be3ff, #6ea8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .title p { font-size: 12.5px; color: #7c8499; margin-top: 2px; }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
   .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff6b6b; box-shadow: 0 0 10px rgba(255,107,107,0.6); flex-shrink: 0; }
   .status-dot.on { background: #4ade80; box-shadow: 0 0 10px rgba(74,222,128,0.6); }
-  .persona-bar { padding: 0 22px 10px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .icon-btn { background: #111420; border: 1px solid rgba(255,255,255,0.09); color: #9fb6e8; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; display: grid; place-items: center; font-size: 16px; transition: .2s; }
+  .icon-btn:hover { border-color: rgba(110,168,255,0.5); color: #cfe3ff; }
+  .persona-bar { padding: 0 18px 8px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
   .persona-bar::-webkit-scrollbar { display: none; }
   .persona-btn { background: #111420; border: 1px solid rgba(255,255,255,0.09); color: #8c94ab; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: .2s; }
   .persona-btn:hover { border-color: rgba(110,168,255,0.45); color: #bfd3ff; }
   .persona-btn.active { background: rgba(110,168,255,0.18); border-color: rgba(110,168,255,0.65); color: #9fc6ff; box-shadow: 0 0 0 1px rgba(110,168,255,0.25); }
-  .chat { flex: 1; overflow-y: auto; padding: 12px 22px 18px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
+  .chat { flex: 1; overflow-y: auto; padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
   .chat::-webkit-scrollbar { width: 4px; }
   .chat::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
   .msg { max-width: 90%; animation: rise .25s ease; }
@@ -69,6 +72,26 @@
   .gallery-footer button { background: rgba(110,168,255,0.16); border: 1px solid rgba(110,168,255,0.4); color: #8bb8ff; padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
   .gallery-footer span { font-size: 12px; color: #6a7288; }
   .download-img-btn { display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 10px; background: rgba(110,168,255,0.18); border: 1px solid rgba(110,168,255,0.45); color: #8bb8ff; font-size: 13px; font-weight: 600; text-decoration: none; }
+
+  /* Gaveta de histórico */
+  .history-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 120; display: none; backdrop-filter: blur(4px); }
+  .history-overlay.show { display: block; }
+  .history-drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(340px, 86vw); background: #0d1018; border-right: 1px solid rgba(110,168,255,0.2); z-index: 130; transform: translateX(-100%); transition: transform .25s ease; display: flex; flex-direction: column; }
+  .history-drawer.show { transform: translateX(0); }
+  .history-head { padding: 18px 16px 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .history-head h3 { font-size: 15px; color: #8bb8ff; font-weight: 700; }
+  .history-actions { display: flex; gap: 8px; padding: 12px 16px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .new-chat-btn { flex: 1; background: linear-gradient(135deg, #7b6cff, #38bdf8); border: none; color: white; border-radius: 10px; padding: 10px; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .clear-history-btn { background: rgba(255,80,80,0.14); border: 1px solid rgba(255,80,80,0.35); color: #ff8a8a; border-radius: 10px; padding: 0 12px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .history-list { flex: 1; overflow-y: auto; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+  .history-empty { padding: 40px 16px; text-align: center; color: #6a7288; font-size: 13px; }
+  .history-item { background: #121622; border: 1px solid rgba(255,255,255,0.06); border-radius: 12px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; cursor: pointer; transition: .15s; }
+  .history-item:hover { border-color: rgba(110,168,255,0.45); background: #161b2b; }
+  .history-item.active { border-color: rgba(110,168,255,0.7); background: rgba(110,168,255,0.12); }
+  .history-item-info { flex: 1; min-width: 0; }
+  .history-item-title { font-size: 13.5px; font-weight: 600; color: #eef1f7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history-item-meta { font-size: 11px; color: #7c8499; margin-top: 2px; }
+  .history-item-del { background: rgba(255,80,80,0.12); border: 1px solid rgba(255,80,80,0.3); color: #ff8a8a; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 12px; flex-shrink: 0; }
 </style>
 </head>
 <body>
@@ -78,7 +101,10 @@
       <h1>NicolasGPT</h1>
       <p>Conversa livre e criação de scripts com IA.</p>
     </div>
-    <span class="status-dot" id="statusDot" title="conexão"></span>
+    <div class="header-actions">
+      <span class="status-dot" id="statusDot" title="conexão"></span>
+      <button class="icon-btn" id="historyBtn" title="Histórico de conversas">☰</button>
+    </div>
   </header>
 
   <div class="persona-bar" id="personaBar">
@@ -109,6 +135,19 @@
     </div>
   </div>
 </div>
+
+<div class="history-overlay" id="historyOverlay"></div>
+<aside class="history-drawer" id="historyDrawer">
+  <div class="history-head">
+    <h3>Histórico de conversas</h3>
+    <button class="gallery-close" id="historyClose">✕</button>
+  </div>
+  <div class="history-actions">
+    <button class="new-chat-btn" id="newChatBtn">+ Nova conversa</button>
+    <button class="clear-history-btn" id="clearHistoryBtn" title="Apagar todas">Apagar todas</button>
+  </div>
+  <div class="history-list" id="historyList"></div>
+</aside>
 
 <input type="file" id="fileInput" accept="image/*" style="display:none">
 
@@ -144,10 +183,182 @@ const galleryClose = document.getElementById('galleryClose');
 const galleryPickFile = document.getElementById('galleryPickFile');
 const statusDot = document.getElementById('statusDot');
 const personaBar = document.getElementById('personaBar');
+const historyBtn = document.getElementById('historyBtn');
+const historyDrawer = document.getElementById('historyDrawer');
+const historyOverlay = document.getElementById('historyOverlay');
+const historyClose = document.getElementById('historyClose');
+const historyList = document.getElementById('historyList');
+const newChatBtn = document.getElementById('newChatBtn');
+const clearHistoryBtn = document.getElementById('clearHistoryBtn');
 
 let imagemAnexada = null;
 let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica';
 
+// ===== Histórico =====
+const HISTORY_KEY = 'nicolasgpt_history_v1';
+const ACTIVE_CHAT_KEY = 'nicolasgpt_active_chat_v1';
+
+function carregarHistorico() {
+  try {
+    const raw = localStorage.getItem(HISTORY_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+
+function salvarHistoricoLista(lista) {
+  try { localStorage.setItem(HISTORY_KEY, JSON.stringify(lista)); } catch (e) {}
+}
+
+let historico = carregarHistorico();
+let conversaAtualId = localStorage.getItem(ACTIVE_CHAT_KEY) || null;
+
+function novoId() {
+  return 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+function getConversaAtual() {
+  return historico.find(function(c) { return c.id === conversaAtualId; }) || null;
+}
+
+function criarConversaSeNaoExistir(primeiroTexto) {
+  let conv = getConversaAtual();
+  if (conv) return conv;
+  conv = {
+    id: novoId(),
+    title: (primeiroTexto || 'Nova conversa').slice(0, 48),
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+    messages: []
+  };
+  historico.unshift(conv);
+  conversaAtualId = conv.id;
+  localStorage.setItem(ACTIVE_CHAT_KEY, conversaAtualId);
+  salvarHistoricoLista(historico);
+  return conv;
+}
+
+function salvarMensagemNaConversa(conv, msg) {
+  if (!conv) return;
+  conv.messages.push(msg);
+  conv.updatedAt = Date.now();
+  salvarHistoricoLista(historico);
+}
+
+function removerConversa(id) {
+  historico = historico.filter(function(c) { return c.id !== id; });
+  salvarHistoricoLista(historico);
+  if (conversaAtualId === id) {
+    conversaAtualId = null;
+    localStorage.removeItem(ACTIVE_CHAT_KEY);
+  }
+  renderHistoryList();
+}
+
+function abrirConversa(id) {
+  const conv = historico.find(function(c) { return c.id === id; });
+  if (!conv) return;
+  conversaAtualId = id;
+  localStorage.setItem(ACTIVE_CHAT_KEY, id);
+  chat.innerHTML = '';
+  if (!conv.messages.length) {
+    chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
+  } else {
+    conv.messages.forEach(function(m) {
+      const div = document.createElement('div');
+      div.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot');
+      const bubble = document.createElement('div');
+      bubble.className = 'bubble';
+      if (m.role === 'user') {
+        if (m.imageDataUrl) {
+          const img = document.createElement('img');
+          img.className = 'msg-img';
+          img.src = m.imageDataUrl;
+          bubble.appendChild(img);
+        }
+        if (m.text) {
+          const span = document.createElement('span');
+          span.textContent = m.text;
+          bubble.appendChild(span);
+        }
+      } else {
+        bubble.innerHTML = '<div class="content"></div>';
+        const contentEl = bubble.querySelector('.content');
+        aplicarRender(contentEl, m.text || '');
+      }
+      div.appendChild(bubble);
+      chat.appendChild(div);
+    });
+  }
+  fecharDrawer();
+  chat.scrollTop = chat.scrollHeight;
+  renderHistoryList();
+}
+
+function renderHistoryList() {
+  historyList.innerHTML = '';
+  if (!historico.length) {
+    const e = document.createElement('div');
+    e.className = 'history-empty';
+    e.textContent = 'Nenhuma conversa salva ainda.';
+    historyList.appendChild(e);
+    return;
+  }
+  historico
+    .slice()
+    .sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); })
+    .forEach(function(c) {
+      const item = document.createElement('div');
+      item.className = 'history-item' + (c.id === conversaAtualId ? ' active' : '');
+      item.innerHTML = '<div class="history-item-info"><div class="history-item-title"></div><div class="history-item-meta"></div></div><button class="history-item-del" title="Excluir">✕</button>';
+      item.querySelector('.history-item-title').textContent = c.title || 'Nova conversa';
+      const d = new Date(c.updatedAt || c.createdAt || Date.now());
+      const meta = (c.messages ? c.messages.length : 0) + ' mensagens · ' + d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+      item.querySelector('.history-item-meta').textContent = meta;
+      item.addEventListener('click', function(ev) {
+        if (ev.target.closest('.history-item-del')) return;
+        abrirConversa(c.id);
+      });
+      item.querySelector('.history-item-del').addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        if (confirm('Excluir esta conversa?')) removerConversa(c.id);
+      });
+      historyList.appendChild(item);
+    });
+}
+
+function abrirDrawer() {
+  renderHistoryList();
+  historyDrawer.classList.add('show');
+  historyOverlay.classList.add('show');
+}
+function fecharDrawer() {
+  historyDrawer.classList.remove('show');
+  historyOverlay.classList.remove('show');
+}
+
+historyBtn.onclick = abrirDrawer;
+historyClose.onclick = fecharDrawer;
+historyOverlay.onclick = fecharDrawer;
+newChatBtn.onclick = function() {
+  conversaAtualId = null;
+  localStorage.removeItem(ACTIVE_CHAT_KEY);
+  chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
+  fecharDrawer();
+  renderHistoryList();
+  promptEl.focus();
+};
+clearHistoryBtn.onclick = function() {
+  if (!confirm('Apagar todas as conversas salvas?')) return;
+  historico = [];
+  conversaAtualId = null;
+  localStorage.removeItem(HISTORY_KEY);
+  localStorage.removeItem(ACTIVE_CHAT_KEY);
+  chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
+  renderHistoryList();
+};
+
+// ===== Personalidade =====
 function aplicarPersonaAtiva() {
   personaBar.querySelectorAll('.persona-btn').forEach(function(btn) {
     btn.classList.toggle('active', btn.dataset.persona === personalidadeAtual);
@@ -163,6 +374,7 @@ personaBar.addEventListener('click', function(e) {
   aplicarPersonaAtiva();
 });
 
+// ===== Copiar e render =====
 function copiarTexto(texto, btn) {
   const sucesso = function() {
     const original = btn.dataset.original || btn.textContent;
@@ -352,11 +564,21 @@ async function enviar() {
   const texto = promptEl.value.trim();
   if (!texto && !imagemAnexada) return;
 
+  const imagemParaHistorico = imagemAnexada ? imagemAnexada.dataUrl : null;
+
   let userHtml = '<div class="bubble">';
   if (imagemAnexada) userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
   if (texto) userHtml += escapeHtml(texto);
   userHtml += '</div>';
   addMsg('user', userHtml);
+
+  const conv = criarConversaSeNaoExistir(texto || 'Imagem enviada');
+  salvarMensagemNaConversa(conv, {
+    role: 'user',
+    text: texto,
+    imageDataUrl: imagemParaHistorico,
+    ts: Date.now()
+  });
 
   const payload = {
     message: texto,
@@ -395,6 +617,7 @@ async function enviar() {
   let textoAcumulado = '';
   let recebeuAlgo = false;
   let ultimoHtmlRender = '';
+  let imagemGerada = null;
 
   function entrarModoCoding() {
     if (modoCoding) return;
@@ -453,6 +676,7 @@ async function enviar() {
           }
           if (j.image) {
             recebeuAlgo = true;
+            imagemGerada = j.image;
             const img = document.createElement('img');
             img.src = j.image;
             img.className = 'msg-img';
@@ -478,6 +702,18 @@ async function enviar() {
     linha.remove();
     if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
     else aplicarRender(contentEl, textoAcumulado);
+
+    // salva resposta do bot no histórico
+    const textoFinal = imagemGerada ? (textoAcumulado || 'Imagem editada') : textoAcumulado;
+    if (textoFinal || imagemGerada) {
+      salvarMensagemNaConversa(conv, {
+        role: 'bot',
+        text: textoFinal,
+        imageDataUrl: imagemGerada || null,
+        ts: Date.now()
+      });
+      renderHistoryList();
+    }
   } catch (erro) {
     clearInterval(interval);
     try { linha.remove(); } catch (e) {}
@@ -504,6 +740,16 @@ promptEl.addEventListener('keydown', function(e) {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); }
 });
 sendBtn.addEventListener('click', enviar);
+
+// Restaura a última conversa ao abrir a página, se existir
+(function restaurarUltima() {
+  if (conversaAtualId) {
+    const conv = historico.find(function(c) { return c.id === conversaAtualId; });
+    if (conv && conv.messages.length) abrirConversa(conversaAtualId);
+  }
+  renderHistoryList();
+})();
+
 promptEl.focus();
 </script>
 </body>
