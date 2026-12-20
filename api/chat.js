@@ -157,6 +157,49 @@ function detectarPedidoDeImagem(message) {
   return chaves.some((k) => m.includes(k));
 }
 
+function detectarGeracaoImagem(message) {
+  if (!message) return false;
+  const m = message.toLowerCase();
+  const chaves = [
+    "gerar imagem", "gere uma imagem", "gere imagem", "gerar uma imagem",
+    "criar imagem", "crie uma imagem", "cria uma imagem", "criar uma imagem",
+    "desenhar", "desenhe", "desenha",
+    "fazer uma arte", "faça uma arte", "faz uma arte", "criar uma arte", "crie uma arte",
+    "gerar arte", "gere uma arte", "gerar uma foto", "gere uma foto", "criar foto", "crie uma foto",
+    "quero uma imagem", "quero uma foto", "me manda uma imagem", "me manda uma foto",
+    "me gera uma imagem", "me gera uma foto",
+  ];
+  return chaves.some((k) => m.includes(k));
+}
+
+function limparPromptImagem(message) {
+  if (!message) return "imagem bonita";
+  let p = message
+    .replace(/^(por favor,?\s*)?(gere|gerar|gerei|crie|criar|cria|desenhe|desenhar|desenha|faça|faz|fazer|quero|me manda|me gera)\s+(uma\s+)?(imagem|foto|arte|ilustração|desenho)?\s*(de|do|da|com|sobre)?\s*/i, "")
+    .trim();
+  if (!p) p = message.trim();
+  return p;
+}
+
+async function gerarImagem(promptOriginal) {
+  const prompt = limparPromptImagem(promptOriginal);
+  const seed = Math.floor(Math.random() * 1e9);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${seed}`;
+  try {
+    const r = await fetch(url, {
+      headers: { "User-Agent": "NicolasGPT/1.0" },
+    });
+    if (!r.ok) throw new Error("status " + r.status);
+    const contentType = r.headers.get("content-type") || "image/jpeg";
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (!buf.length) throw new Error("vazio");
+    return `data:${contentType};base64,${buf.toString("base64")}`;
+  } catch (e) {
+    console.error("erro gerarImagem:", e);
+    return null;
+  }
+}
+
 async function pesquisarWeb(query) {
   const resultados = [];
   try {
@@ -279,6 +322,7 @@ app.post("/api/chat-stream", async (req, res) => {
   const personalidade = req.body?.personality || "tecnica";
   const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
   const usarPesquisa = Boolean(req.body?.search);
+  const forcarImagem = Boolean(req.body?.imagegen);
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
@@ -291,6 +335,31 @@ app.post("/api/chat-stream", async (req, res) => {
   const heartbeat = setInterval(() => {
     try { res.write(": ping\n\n"); } catch (_) {}
   }, 15000);
+
+  const vaiGerarImagem = !image && message && (forcarImagem || detectarGeracaoImagem(message));
+  if (vaiGerarImagem) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Gerando imagem..." })}\n\n`);
+      const gerada = await gerarImagem(message);
+      if (gerada) {
+        const limpo = limparPromptImagem(message);
+        const legenda = "Aqui está a imagem que você pediu: " + limpo;
+        res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+        res.write(`data: ${JSON.stringify({ image: gerada, texto: legenda })}\n\n`);
+        res.write("data: [DONE]\n\n");
+        res.end();
+        clearInterval(heartbeat);
+        return;
+      }
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui gerar a imagem agora. Tenta de novo em alguns segundos." })}\n\n`);
+      res.write("data: [DONE]\n\n");
+      res.end();
+      clearInterval(heartbeat);
+      return;
+    } catch (e) {
+      console.error("erro gerarImagem no stream:", e);
+    }
+  }
 
   let pesquisa = { ativa: false, resultados: [] };
   if (usarPesquisa && message) {
