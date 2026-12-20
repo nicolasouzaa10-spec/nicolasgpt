@@ -184,11 +184,16 @@
     display: flex;
     align-items: center;
     gap: 8px;
+    margin-bottom: 10px;
+  }
+  .thinking-line.coding {
+    color: #8bb8ff;
   }
   .dot-pulse {
     width: 7px; height: 7px; border-radius: 50%;
     background: #6ea8ff;
     animation: pulse 1s infinite;
+    flex-shrink: 0;
   }
   @keyframes pulse {
     0%, 100% { opacity: 0.3; transform: scale(0.8); }
@@ -304,7 +309,6 @@
   #send:hover { filter: brightness(1.08); }
   #send:disabled { opacity: 0.45; cursor: not-allowed; filter: none; box-shadow: none; }
 
-  /* modal galeria */
   .gallery-modal {
     position: fixed; inset: 0;
     background: rgba(0,0,0,0.75);
@@ -448,7 +452,7 @@ const statusDot = document.getElementById('statusDot');
 let imagemAnexada = null;
 
 // ============================================================
-// COPIAR TEXTO COM FALLBACK
+// COPIAR
 // ============================================================
 function copiarTexto(texto, btn) {
   const sucesso = function() {
@@ -486,15 +490,12 @@ function copiarFallback(texto, onSuccess) {
   let ok = false;
   try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
   document.body.removeChild(ta);
-  if (ok) {
-    onSuccess();
-  } else {
-    alert('Não deu pra copiar automaticamente. Seleciona o código na tela e copia na mão.');
-  }
+  if (ok) onSuccess();
+  else alert('Não deu pra copiar automaticamente. Seleciona o código na tela e copia na mão.');
 }
 
 // ============================================================
-// RENDER DE TEXTO COM BOTÃO DE COPIAR EM CADA BLOCO
+// RENDER TEXTO
 // ============================================================
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -504,7 +505,6 @@ function renderTexto(texto) {
   let html = escapeHtml(texto);
   const blocos = [];
 
-  // bloco ```lang ... ```
   html = html.replace(/```(\w+)?\n?([\s\S]*?)```/g, function(m, lang, code) {
     const idx = blocos.length;
     const codeClean = code.trim();
@@ -532,7 +532,6 @@ function aplicarRender(el, texto) {
   const { html, blocos } = renderTexto(texto);
   el.innerHTML = html;
 
-  // liga os botões de copiar
   el.querySelectorAll('.copy-code-btn').forEach(function(btn) {
     btn.onclick = function(e) {
       e.stopPropagation();
@@ -567,7 +566,7 @@ pingar();
 setInterval(pingar, 4 * 60 * 1000);
 
 // ============================================================
-// GALERIA / ANEXO
+// GALERIA
 // ============================================================
 plusBtn.onclick = async function() {
   galleryModal.classList.add('show');
@@ -660,7 +659,7 @@ attachRemove.onclick = function() {
 };
 
 // ============================================================
-// ENVIO
+// ENVIO COM MENSAGEM DINÂMICA
 // ============================================================
 let enviando = false;
 
@@ -693,23 +692,37 @@ async function enviar() {
   const botDiv = addMsg('bot', '');
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
+
   const linha = document.createElement('div');
   linha.className = 'thinking-line';
-  linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando...</span>';
+  linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando (0s)...</span>';
   bubble.appendChild(linha);
   botDiv.appendChild(bubble);
   chat.scrollTop = chat.scrollHeight;
 
   let segundos = 0;
+  let modoCoding = false;
+
   const interval = setInterval(function() {
     segundos++;
     const el = linha.querySelector('#thinking-text');
-    if (el) el.textContent = 'Pensando (' + segundos + 's)...';
+    if (!el) return;
+    if (!modoCoding) {
+      el.textContent = 'Pensando (' + segundos + 's)...';
+    }
   }, 1000);
 
   let contentEl = null;
   let textoAcumulado = '';
   let recebeuAlgo = false;
+
+  function entrarModoCoding() {
+    if (modoCoding) return;
+    modoCoding = true;
+    const el = linha.querySelector('#thinking-text');
+    if (el) el.textContent = 'Fazendo o script, por favor, espere!';
+    linha.classList.add('coding');
+  }
 
   try {
     const controller = new AbortController();
@@ -729,9 +742,6 @@ async function enviar() {
       try { const j = await resp.json(); if (j.error) errTxt = j.error; } catch (e) {}
       throw new Error(errTxt);
     }
-
-    clearInterval(interval);
-    linha.remove();
 
     contentEl = document.createElement('div');
     bubble.appendChild(contentEl);
@@ -753,6 +763,10 @@ async function enviar() {
         try {
           const j = JSON.parse(data);
           if (j.delta) {
+            // detecta se já tá vindo código (```)
+            if (!modoCoding && (j.delta.includes('```') || textoAcumulado.includes('```'))) {
+              entrarModoCoding();
+            }
             textoAcumulado += j.delta;
             recebeuAlgo = true;
             aplicarRender(contentEl, textoAcumulado);
@@ -764,6 +778,9 @@ async function enviar() {
         } catch (e) {}
       }
     }
+
+    clearInterval(interval);
+    linha.remove();
 
     if (!recebeuAlgo) {
       contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
