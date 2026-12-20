@@ -412,13 +412,15 @@ async function verificarSessao() {
         const conv = historico.find(function(c) { return c.id === conversaAtualId; });
         if (conv && conv.messages.length) abrirConversa(conversaAtualId);
       }
-    } else {
+    } else if (r.status === 401) {
       tokenAtual = null;
-      localStorage.removeItem(TOKEN_KEY);
       usuarioAtual = null;
+      localStorage.removeItem(TOKEN_KEY);
       atualizarIconeConta();
     }
-  } catch (e) { console.error("erro verificar sessao:", e); }
+  } catch (e) {
+    console.error("erro verificar sessao:", e);
+  }
 }
 
 function atualizarIconeConta() {
@@ -658,12 +660,6 @@ function renderAccountBody() {
   accountBody.appendChild(btn);
   accountBody.appendChild(msg);
 }
-
-const salvarHistoricoListaOriginal = salvarHistoricoLista;
-salvarHistoricoLista = function(lista) {
-  salvarHistoricoListaOriginal(lista);
-  if (tokenAtual) sincronizarParaServidor();
-};
 
 function aplicarEstadoPesquisa() {
   searchToggle.classList.toggle('active', pesquisaAtiva);
@@ -944,6 +940,7 @@ function salvarMensagemNaConversa(conv, msg) {
   conv.messages.push(msg);
   conv.updatedAt = Date.now();
   salvarHistoricoLista(historico);
+  if (tokenAtual) sincronizarParaServidor();
 }
 function removerConversa(id) {
   historico = historico.filter(function(c) { return c.id !== id; });
@@ -953,6 +950,7 @@ function removerConversa(id) {
     localStorage.removeItem(ACTIVE_CHAT_KEY);
   }
   renderHistoryList();
+  if (tokenAtual) sincronizarParaServidor();
 }
 function renderFontes(sources) {
   if (!sources || !sources.length) return null;
@@ -1489,7 +1487,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         usuarioAtual = null;
         localStorage.removeItem(TOKEN_KEY);
         atualizarIconeConta();
-        throw new Error('login necessário — toque no 👤 pra entrar ou criar conta');
+        abrirModalConta();
+        throw new Error('sessão expirada — entra de novo');
       }
       throw new Error(errTxt);
     }
@@ -1682,10 +1681,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
 
 async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   if (!tokenAtual) {
-    addMsg('bot', '<div class="bubble"><span style="color:#ff9a9a">Você precisa entrar ou criar uma conta para usar o NicolasGPT.</span><div style="margin-top:10px"><button id="loginPromptBtnEdit" class="new-chat-btn" style="display:inline-block;width:auto;padding:8px 16px">Entrar / Criar conta</button></div></div>');
-    const btn = document.getElementById('loginPromptBtnEdit');
-    if (btn) btn.onclick = function() { abrirModalConta(); };
-    chat.scrollTop = chat.scrollHeight;
+    abrirModalConta();
     return;
   }
   const conv = getConversaAtual();
@@ -1734,12 +1730,8 @@ async function enviar() {
   const texto = promptEl.value.trim();
   if (!texto && !imagemAnexada) return;
 
-  // BLOQUEIO: precisa estar logado
   if (!tokenAtual) {
-    addMsg('bot', '<div class="bubble"><span style="color:#ff9a9a">Você precisa entrar ou criar uma conta para usar o NicolasGPT.</span><div style="margin-top:10px"><button id="loginPromptBtn" class="new-chat-btn" style="display:inline-block;width:auto;padding:8px 16px">Entrar / Criar conta</button></div></div>');
-    const btn = document.getElementById('loginPromptBtn');
-    if (btn) btn.onclick = function() { abrirModalConta(); };
-    chat.scrollTop = chat.scrollHeight;
+    abrirModalConta();
     return;
   }
 
