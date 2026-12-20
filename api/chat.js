@@ -71,10 +71,10 @@ Estilo de resposta: ADOLESCENTE / MEME.
 `,
 };
 
-function montarSystemPrompt(personalidade, memorias, pesquisa) {
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo) {
   const base = `
 Você é o NicolasGPT.
-Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox e em análise/edição de imagens.
+Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox, em análise/edição de imagens e em criação de sites completos.
 Ambiente: laboratório privado de testes do próprio usuário.
 
 Regras de resposta:
@@ -88,6 +88,12 @@ Regras de imagem:
 - Quando o usuário mandar imagem e pedir "melhorar qualidade", "tirar marca d'água", "remover texto", "limpar imagem", "tirar logo", "apagar nome" ou qualquer edição visual, VOCÊ NÃO DEVOLVE SCRIPT. O backend já gera a imagem editada.
 - Se o usuário pedir pra arrumar bug de script a partir do print, aí sim devolva código corrigido.
 - O texto que o usuário manda junto com a imagem é o pedido dele. Faça exatamente o que ele pedir com base na imagem.
+
+Criação de sites:
+- Quando o pedido for um site, página web, landing page, portfólio, loja, painel ou app web, você DEVE devolver o site completo em UM ÚNICO bloco de código \`\`\`html com HTML, CSS e JS embutidos (tudo no mesmo arquivo, sem dependências externas obrigatórias).
+- O HTML precisa ser autocontido e funcional: começar com <!DOCTYPE html>, ter <head> com <meta charset="UTF-8"> e <meta name="viewport" content="width=device-width, initial-scale=1.0">, e fechar com </html>.
+- Pode usar CSS moderno, layout responsivo, animações, fontes do sistema, e JavaScript puro. Use imagens via URL pública ou SVG inline/emoji, nunca arquivos locais.
+- O front do NicolasGPT vai renderizar esse bloco num iframe e mostrar botão de abrir em nova aba e baixar. Se precisar de mais de um arquivo, explique em texto curto fora do bloco e entregue o principal em um bloco html.
 
 Memória inteligente:
 - Abaixo vem uma lista de fatos e preferências que o usuário já compartilhou antes. Use isso para personalizar a resposta e evitar perguntar coisas óbvias de novo.
@@ -122,7 +128,12 @@ Memória inteligente:
     }
   }
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa;
+  let blocoSite = "";
+  if (siteAtivo) {
+    blocoSite = `\n\nModo Criador de Sites ATIVADO pelo usuário. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html, pronta para renderizar em iframe.`;
+  }
+
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite;
 }
 
 function montarConteudoUsuario(message, image) {
@@ -168,6 +179,19 @@ function detectarGeracaoImagem(message) {
     "gerar arte", "gere uma arte", "gerar uma foto", "gere uma foto", "criar foto", "crie uma foto",
     "quero uma imagem", "quero uma foto", "me manda uma imagem", "me manda uma foto",
     "me gera uma imagem", "me gera uma foto",
+  ];
+  return chaves.some((k) => m.includes(k));
+}
+
+function detectarPedidoDeSite(message) {
+  if (!message) return false;
+  const m = message.toLowerCase();
+  const chaves = [
+    "criar site", "crie um site", "cria um site", "criar um site", "fazer um site", "faça um site",
+    "criar site", "gere um site", "gerar site", "gerar um site",
+    "landing page", "página web", "pagina web", "página html", "pagina html",
+    "site completo", "site responsivo", "portfólio", "portfolio", "loja virtual simples",
+    "criar html", "crie um html", "página de vendas", "pagina de vendas",
   ];
   return chaves.some((k) => m.includes(k));
 }
@@ -274,6 +298,7 @@ app.post("/api/chat", async (req, res) => {
     const personalidade = req.body?.personality || "tecnica";
     const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
     const usarPesquisa = Boolean(req.body?.search);
+    const siteAtivo = Boolean(req.body?.sitegen);
     if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
     if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
@@ -283,7 +308,7 @@ app.post("/api/chat", async (req, res) => {
       pesquisa = { ativa: true, resultados };
     }
 
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image) },
@@ -323,6 +348,7 @@ app.post("/api/chat-stream", async (req, res) => {
   const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
   const usarPesquisa = Boolean(req.body?.search);
   const forcarImagem = Boolean(req.body?.imagegen);
+  const forcarSite = Boolean(req.body?.sitegen);
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
@@ -336,7 +362,7 @@ app.post("/api/chat-stream", async (req, res) => {
     try { res.write(": ping\n\n"); } catch (_) {}
   }, 15000);
 
-  const vaiGerarImagem = !image && message && (forcarImagem || detectarGeracaoImagem(message));
+  const vaiGerarImagem = !image && message && !forcarSite && (forcarImagem || detectarGeracaoImagem(message));
   if (vaiGerarImagem) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Gerando imagem..." })}\n\n`);
@@ -389,7 +415,8 @@ app.post("/api/chat-stream", async (req, res) => {
     }
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa);
+  const siteAtivo = forcarSite || detectarPedidoDeSite(message);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image) },
