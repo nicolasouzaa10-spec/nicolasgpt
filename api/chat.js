@@ -111,10 +111,10 @@ function detectarMudancaDeAssunto(historico, mensagemAtual) {
   return similaridade < 0.1;
 }
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, videoAtivo) {
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior) {
   const base = `
 Você é o NicolasGPT.
-Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox, em análise/edição de imagens, criação de sites completos e geração de vídeo por IA.
+Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox, em análise/edição de imagens e em criação de sites completos.
 Ambiente: laboratório privado de testes do próprio usuário.
 
 Regras de resposta:
@@ -134,9 +134,6 @@ Criação de sites:
 - O HTML precisa ser autocontido e funcional: começar com <!DOCTYPE html>, ter <head> com <meta charset="UTF-8"> e <meta name="viewport" content="width=device-width, initial-scale=1.0">, e fechar com </html>.
 - Pode usar CSS moderno, layout responsivo, animações, fontes do sistema, e JavaScript puro. Use imagens via URL pública ou SVG inline/emoji, nunca arquivos locais.
 - O front do NicolasGPT vai renderizar esse bloco num iframe e mostrar botão de abrir em nova aba e baixar. Se precisar de mais de um arquivo, explique em texto curto fora do bloco e entregue o principal em um bloco html.
-
-Geração de vídeo por IA:
-- Quando o usuário pedir um vídeo, animação ou clipe, o backend cuida de gerar a sequência de cenas e o player interativo com imagens e movimento no navegador. Você pode complementar com uma descrição curta do roteiro em português.
 
 Contexto de conversa inteligente:
 - Preste atenção se o usuário está mudando de assunto. Se a mensagem atual não tem relação com o tema anterior, trate como um novo assunto: não continue o código/tema antigo sem o usuário pedir, responda diretamente à nova pergunta, sem ficar puxando referências antigas irrelevantes.
@@ -180,11 +177,6 @@ Memória inteligente:
     blocoSite = `\n\nModo Criador de Sites ATIVADO pelo usuário. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html, pronta para renderizar em iframe.`;
   }
 
-  let blocoVideo = "";
-  if (videoAtivo) {
-    blocoVideo = `\n\nModo Geração de Vídeo ATIVADO pelo usuário. O backend já gerou as cenas visuais e o player animado para a descrição. Complemente com uma legenda curta e direta em português do que foi criado.`;
-  }
-
   let blocoMudanca = "";
   if (mudouAssunto) {
     blocoMudanca = `\n\nATENÇÃO: o usuário parece ter mudado de assunto agora em relação ao contexto anterior. Trate como tópico novo, responda ao pedido atual sem arrastar o tema antigo (a não ser que ele peça).`;
@@ -193,7 +185,7 @@ Memória inteligente:
     }
   }
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite + blocoVideo + blocoMudanca;
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite + blocoMudanca;
 }
 
 function montarConteudoUsuario(message, image, historicoRecente) {
@@ -263,20 +255,6 @@ function detectarPedidoDeSite(message) {
   return chaves.some((k) => m.includes(k));
 }
 
-function detectarPedidoDeVideo(message) {
-  if (!message) return false;
-  const m = message.toLowerCase();
-  const chaves = [
-    "gerar vídeo", "gere um vídeo", "gere video", "gerar video", "gerar um vídeo",
-    "criar vídeo", "crie um vídeo", "cria um vídeo", "criar video", "crie um video",
-    "fazer um vídeo", "faça um vídeo", "faz um video", "fazer video",
-    "text-to-video", "text to video", "vídeo por ia", "video por ia",
-    "animação", "animacao", "clipe animado", "clipe de", "roteiro visual",
-    "gerar animação", "gere uma animação", "criar animação", "crie uma animação",
-  ];
-  return chaves.some((k) => m.includes(k));
-}
-
 function limparPromptImagem(message) {
   if (!message) return "imagem bonita";
   let p = message
@@ -286,73 +264,23 @@ function limparPromptImagem(message) {
   return p;
 }
 
-function limparPromptVideo(message) {
-  if (!message) return "cena cinematográfica";
-  let p = message
-    .replace(/^(por favor,?\s*)?(gere|gerar|crie|criar|cria|faça|faz|fazer|quero|me manda|me gera|monte|montar)\s+(um\s+)?(vídeo|video|animação|animacao|clipe)?\s*(de|do|da|com|sobre)?\s*/i, "")
-    .trim();
-  return p || message.trim();
-}
-
-function construirUrlPollinations(prompt, width = 768, height = 768, seed = null) {
-  const s = seed !== null ? seed : Math.floor(Math.random() * 1e9);
-  return `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=${width}&height=${height}&nologo=true&seed=${s}`;
-}
-
-async function buscarImagemPollinations(url) {
+async function gerarImagem(promptOriginal) {
+  const prompt = limparPromptImagem(promptOriginal);
+  const seed = Math.floor(Math.random() * 1e9);
+  const url = `https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}?width=1024&height=1024&nologo=true&seed=${seed}`;
   try {
-    const r = await fetch(url, { headers: { "User-Agent": "NicolasGPT/1.0" } });
+    const r = await fetch(url, {
+      headers: { "User-Agent": "NicolasGPT/1.0" },
+    });
     if (!r.ok) throw new Error("status " + r.status);
     const contentType = r.headers.get("content-type") || "image/jpeg";
     const buf = Buffer.from(await r.arrayBuffer());
     if (!buf.length) throw new Error("vazio");
     return `data:${contentType};base64,${buf.toString("base64")}`;
   } catch (e) {
-    console.error("erro imagem pollinations:", e);
+    console.error("erro gerarImagem:", e);
     return null;
   }
-}
-
-async function gerarImagem(promptOriginal) {
-  const prompt = limparPromptImagem(promptOriginal);
-  const url = construirUrlPollinations(prompt, 1024, 1024);
-  return await buscarImagemPollinations(url);
-}
-
-async function gerarVideo(promptOriginal) {
-  const base = limparPromptVideo(promptOriginal);
-  const cenasBase = [
-    `${base}, establishing shot, cinematic wide angle, dramatic lighting, 8k photorealistic`,
-    `${base}, close-up detail, dynamic movement, soft volumetric light, cinematic color grading`,
-    `${base}, low angle dramatic perspective, atmospheric haze, ultra detailed, film still`,
-    `${base}, final hero shot, golden hour glow, depth of field, masterpiece`,
-  ];
-
-  const cenas = [];
-  const duracaoPorCena = 3.2;
-  const width = 854;
-  const height = 480;
-
-  for (let i = 0; i < cenasBase.length; i++) {
-    const seed = Math.floor(Math.random() * 1e9);
-    const url = construirUrlPollinations(cenasBase[i], width, height, seed);
-    const imgDataUrl = await buscarImagemPollinations(url);
-    cenas.push({
-      prompt: cenasBase[i],
-      url: imgDataUrl || url,
-      legenda: `Cena ${i + 1}`,
-      duracao: duracaoPorCena,
-      movimento: ["zoomIn", "panRight", "zoomOut", "panLeft"][i % 4],
-    });
-  }
-
-  return {
-    titulo: base.slice(0, 60),
-    descricao: "Vídeo gerado a partir da descrição: " + base,
-    aspect: "16:9",
-    cenas,
-    duracaoTotal: cenas.reduce((acc, c) => acc + c.duracao, 0),
-  };
 }
 
 async function pesquisarWeb(query) {
@@ -447,7 +375,7 @@ app.post("/api/chat", async (req, res) => {
       pesquisa = { ativa: true, resultados };
     }
 
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, false);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
@@ -489,7 +417,6 @@ app.post("/api/chat-stream", async (req, res) => {
   const usarPesquisa = Boolean(req.body?.search);
   const forcarImagem = Boolean(req.body?.imagegen);
   const forcarSite = Boolean(req.body?.sitegen);
-  const forcarVideo = Boolean(req.body?.videogen);
   const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
@@ -507,28 +434,6 @@ app.post("/api/chat-stream", async (req, res) => {
   const mudouAssunto = detectarMudancaDeAssunto(historicoRecente, message);
   if (mudouAssunto) {
     res.write(`data: ${JSON.stringify({ topicChanged: true })}\n\n`);
-  }
-
-  const vaiGerarVideo = !image && message && (forcarVideo || detectarPedidoDeVideo(message));
-  if (vaiGerarVideo) {
-    try {
-      res.write(`data: ${JSON.stringify({ status: "Gerando cenas do vídeo..." })}\n\n`);
-      const video = await gerarVideo(message);
-      const legenda = `Roteiro visual gerado para: ${video.titulo}. Player interativo pronto com ${video.cenas.length} cenas (~${Math.round(video.duracaoTotal)}s).`;
-      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
-      res.write(`data: ${JSON.stringify({ video, texto: legenda })}\n\n`);
-      res.write("data: [DONE]\n\n");
-      res.end();
-      clearInterval(heartbeat);
-      return;
-    } catch (e) {
-      console.error("erro gerarVideo:", e);
-      res.write(`data: ${JSON.stringify({ delta: "Não consegui gerar o vídeo agora. Tenta de novo em alguns segundos." })}\n\n`);
-      res.write("data: [DONE]\n\n");
-      res.end();
-      clearInterval(heartbeat);
-      return;
-    }
   }
 
   const vaiGerarImagem = !image && message && !forcarSite && (forcarImagem || detectarGeracaoImagem(message));
@@ -591,7 +496,7 @@ app.post("/api/chat-stream", async (req, res) => {
     if (ultimoUser && ultimoUser.text) resumoAnterior = ultimoUser.text.slice(0, 120);
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, forcarVideo);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
