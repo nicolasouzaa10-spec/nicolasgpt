@@ -155,25 +155,14 @@ app.put("/api/sync/chats", authMiddleware, (req, res) => {
   res.json({ ok: true, count: chats.length });
 });
 
-// ===== Modelos disponíveis =====
-const MODELOS_DISPONIVEIS = [
-  { id: "google/gemini-2.0-flash-exp:free", label: "Gemini 2.0 Flash (grátis)", visao: true, descricao: "Rápido, grátis, aceita imagem." },
-  { id: "google/gemini-2.5-flash-lite-preview-06-17:free", label: "Gemini 2.5 Flash Lite (grátis)", visao: true, descricao: "Leve, grátis, aceita imagem." },
-  { id: "openai/gpt-4o-mini", label: "GPT-4o Mini", visao: true, descricao: "Barato, rápido, aceita imagem." },
-  { id: "meta-llama/llama-3.2-11b-vision-instruct", label: "Llama 3.2 11B Vision", visao: true, descricao: "Aceita imagem, aberto." },
-  { id: "deepseek/deepseek-chat", label: "DeepSeek Chat", visao: false, descricao: "Ótimo para código e raciocínio." },
-  { id: "anthropic/claude-3.5-sonnet", label: "Claude 3.5 Sonnet", visao: true, descricao: "Excelente para código e análise (pago)." },
-  { id: "openai/gpt-4o", label: "GPT-4o", visao: true, descricao: "Top de linha, aceita imagem (pago)." },
-  { id: "x-ai/grok-2-1212", label: "Grok 2", visao: false, descricao: "Rápido, bom para código." },
-  { id: "mistralai/mistral-large", label: "Mistral Large", visao: false, descricao: "Contexto grande, bom para código." }
+// ===== Helpers IA =====
+const MODELOS_VISAO = [
+  "google/gemini-2.0-flash-exp:free",
+  "google/gemini-2.5-flash-lite-preview-06-17:free",
+  "openai/gpt-4o-mini",
+  "meta-llama/llama-3.2-11b-vision-instruct",
 ];
-
-const MODELOS_VISAO = MODELOS_DISPONIVEIS.filter((m) => m.visao).map((m) => m.id);
 const MODELO_TEXTO = process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat";
-
-app.get("/api/models", (_req, res) => {
-  res.json({ models: MODELOS_DISPONIVEIS, default: MODELO_TEXTO });
-});
 
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true, provider: "openrouter", apiKeyConfigured: Boolean(apiKey), modeloTexto: MODELO_TEXTO, modelosVisao: MODELOS_VISAO, contasAtivas: users.length });
@@ -402,6 +391,7 @@ async function tentarModelo(modelo, messages, stream) {
   return await client.chat.completions.create({ model: modelo, temperature: 0.7, stream, messages });
 }
 
+// ===== Bloqueio sem login =====
 function exigirLogin(req, res, next) {
   const h = req.headers.authorization || "";
   const token = h.startsWith("Bearer ") ? h.slice(7) : null;
@@ -411,16 +401,6 @@ function exigirLogin(req, res, next) {
   if (!user) return res.status(401).json({ error: "sessão inválida", requireLogin: true });
   req.user = user;
   next();
-}
-
-// ===== Escolher modelo do body ou fallback =====
-function obterModeloEscolhido(req, hasImage) {
-  const modeloPedido = typeof req.body?.model === "string" ? req.body.model.trim() : "";
-  if (modeloPedido) {
-    const valido = MODELOS_DISPONIVEIS.some((m) => m.id === modeloPedido);
-    if (valido) return modeloPedido;
-  }
-  return hasImage ? MODELOS_VISAO[0] : MODELO_TEXTO;
 }
 
 app.post("/api/chat", exigirLogin, async (req, res) => {
@@ -450,15 +430,7 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
     ];
-
-    const modeloPrincipal = obterModeloEscolhido(req, Boolean(image));
-    const modelos = [modeloPrincipal];
-    if (!image) {
-      for (const m of [MODELO_TEXTO, ...MODELOS_VISAO]) if (m !== modeloPrincipal) modelos.push(m);
-    } else {
-      for (const m of MODELOS_VISAO) if (m !== modeloPrincipal) modelos.push(m);
-    }
-
+    const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_VISAO];
     let ultimoErro = "erro desconhecido";
     for (const modelo of modelos) {
       try {
@@ -579,15 +551,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
   ];
-
-  const modeloPrincipal = obterModeloEscolhido(req, Boolean(image));
-  const modelos = [modeloPrincipal];
-  if (!image) {
-    for (const m of [MODELO_TEXTO, ...MODELOS_VISAO]) if (m !== modeloPrincipal) modelos.push(m);
-  } else {
-    for (const m of MODELOS_VISAO) if (m !== modeloPrincipal) modelos.push(m);
-  }
-
+  const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_VISAO];
   let sucesso = false, ultimoErro = "erro desconhecido";
 
   for (const modelo of modelos) {
