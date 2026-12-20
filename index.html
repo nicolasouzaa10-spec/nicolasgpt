@@ -113,13 +113,17 @@
   .code-wrap {
     position: relative;
     margin: 10px 0;
-  }
-
-  .bubble pre {
     background: #080a10;
     border: 1px solid rgba(110, 231, 255, 0.22);
     border-radius: 10px;
-    padding: 12px;
+    overflow: hidden;
+  }
+
+  .code-wrap pre {
+    background: transparent;
+    border: none;
+    border-radius: 0;
+    padding: 14px 12px 12px;
     margin: 0;
     overflow-x: auto;
     font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
@@ -133,7 +137,7 @@
     position: absolute;
     top: 8px;
     right: 8px;
-    background: rgba(16, 20, 32, 0.9);
+    background: rgba(16, 20, 32, 0.95);
     border: 1px solid rgba(110, 231, 255, 0.3);
     color: #8bb8ff;
     padding: 5px 10px;
@@ -145,7 +149,6 @@
     align-items: center;
     gap: 5px;
     transition: .2s;
-    backdrop-filter: blur(4px);
     z-index: 2;
   }
   .copy-code-btn:hover {
@@ -167,7 +170,12 @@
     font-size: 13.5px;
     color: #9fe2ff;
   }
-  .bubble pre code { background: transparent; padding: 0; }
+  .code-wrap pre code {
+    background: transparent;
+    padding: 0;
+    color: inherit;
+    font-size: inherit;
+  }
 
   .msg-img {
     max-width: 240px;
@@ -451,9 +459,6 @@ const statusDot = document.getElementById('statusDot');
 
 let imagemAnexada = null;
 
-// ============================================================
-// COPIAR
-// ============================================================
 function copiarTexto(texto, btn) {
   const sucesso = function() {
     const original = btn.dataset.original || btn.textContent;
@@ -494,9 +499,6 @@ function copiarFallback(texto, onSuccess) {
   else alert('Não deu pra copiar automaticamente. Seleciona o código na tela e copia na mão.');
 }
 
-// ============================================================
-// RENDER TEXTO
-// ============================================================
 function escapeHtml(s) {
   return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
@@ -508,21 +510,21 @@ function renderTexto(texto) {
   html = html.replace(/```(\w+)?\n?([\s\S]*?)```/g, function(m, lang, code) {
     const idx = blocos.length;
     const codeClean = code.trim();
-    blocos.push({
-      code: codeClean,
-      html: '<div class="code-wrap">' +
-            '<pre><code>' + codeClean + '</code></pre>' +
-            '<button class="copy-code-btn" data-idx="' + idx + '">📋 Copiar</button>' +
-            '</div>'
-    });
+    blocos.push({ code: codeClean });
     return '§§BLOCO' + idx + '§§';
   });
 
   html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/\n/g, '<br>');
+
   html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
-    return blocos[parseInt(idx)].html;
+    const i = parseInt(idx);
+    const codigo = blocos[i] ? blocos[i].code : '';
+    return '<div class="code-wrap">' +
+             '<pre><code>' + codigo + '</code></pre>' +
+             '<button class="copy-code-btn" data-code-idx="' + i + '">📋 Copiar</button>' +
+           '</div>';
   });
 
   return { html, blocos };
@@ -535,9 +537,12 @@ function aplicarRender(el, texto) {
   el.querySelectorAll('.copy-code-btn').forEach(function(btn) {
     btn.onclick = function(e) {
       e.stopPropagation();
-      const idx = parseInt(btn.dataset.idx);
+      const idx = parseInt(btn.dataset.codeIdx);
       const bloco = blocos[idx];
-      if (bloco) copiarTexto(bloco.code, btn);
+      if (bloco) {
+        btn.dataset.original = '📋 Copiar';
+        copiarTexto(bloco.code, btn);
+      }
     };
   });
 }
@@ -551,9 +556,6 @@ function addMsg(tipo, html) {
   return div;
 }
 
-// ============================================================
-// KEEP-ALIVE
-// ============================================================
 async function pingar() {
   try {
     const r = await fetch('/api/ping', { method: 'GET' });
@@ -565,9 +567,6 @@ async function pingar() {
 pingar();
 setInterval(pingar, 4 * 60 * 1000);
 
-// ============================================================
-// GALERIA
-// ============================================================
 plusBtn.onclick = async function() {
   galleryModal.classList.add('show');
   galleryGrid.innerHTML = '<div class="gallery-empty">carregando fotos da galeria...</div>';
@@ -658,9 +657,6 @@ attachRemove.onclick = function() {
   attachImg.src = '';
 };
 
-// ============================================================
-// ENVIO COM MENSAGEM DINÂMICA
-// ============================================================
 let enviando = false;
 
 async function enviar() {
@@ -763,7 +759,6 @@ async function enviar() {
         try {
           const j = JSON.parse(data);
           if (j.delta) {
-            // detecta se já tá vindo código (```)
             if (!modoCoding && (j.delta.includes('```') || textoAcumulado.includes('```'))) {
               entrarModoCoding();
             }
@@ -784,6 +779,8 @@ async function enviar() {
 
     if (!recebeuAlgo) {
       contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
+    } else {
+      aplicarRender(contentEl, textoAcumulado);
     }
   } catch (erro) {
     clearInterval(interval);
