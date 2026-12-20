@@ -14,14 +14,14 @@
   .blob.b2 { width: 420px; height: 420px; background: #00d4ff; bottom: -140px; right: -100px; animation-delay: -5s; }
   .blob.b3 { width: 300px; height: 300px; background: #ff2d95; top: 40%; left: 60%; animation-delay: -9s; }
   @keyframes float { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(40px, -30px) scale(1.12); } }
-
   .app { max-width: 860px; margin: 0 auto; padding: 24px 18px 0; height: 100vh; display: flex; flex-direction: column; }
   header { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; }
   .logo { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(135deg, #7b2ff7, #00d4ff); display: grid; place-items: center; font-weight: 800; font-size: 20px; color: #fff; box-shadow: 0 0 24px rgba(123, 47, 247, 0.55); flex-shrink: 0; }
   .title { flex: 1; min-width: 140px; }
   .title h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; background: linear-gradient(90deg, #c7a6ff, #6ee7ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .title p { font-size: 12px; color: #8a8aa8; margin-top: 2px; }
-
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff9a9a; display: inline-block; margin-left: auto; }
+  .status-dot.on { background: #a0ff64; }
   .chat { flex: 1; overflow-y: auto; padding: 20px 4px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin; scrollbar-color: rgba(123,47,247,0.5) transparent; }
   .chat::-webkit-scrollbar { width: 6px; }
   .chat::-webkit-scrollbar-thumb { background: rgba(123,47,247,0.5); border-radius: 3px; }
@@ -36,52 +36,39 @@
   .bubble code { background: rgba(0,0,0,0.35); padding: 2px 6px; border-radius: 5px; font-family: monospace; font-size: 13.5px; color: #a9e6ff; }
   .bubble pre code { background: transparent; padding: 0; }
   .msg-img { max-width: 260px; border-radius: 12px; margin-bottom: 8px; display: block; border: 1px solid rgba(255,255,255,0.15); }
-
   .thinking-line { font-size: 13px; color: #9b8cff; font-style: italic; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
   .dot-pulse { width: 8px; height: 8px; border-radius: 50%; background: #9b8cff; animation: pulse 1s infinite; }
   @keyframes pulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
-
   .input-area { padding: 12px 0 18px; border-top: 1px solid rgba(255,255,255,0.08); }
   .attach-preview { display: none; align-items: center; gap: 10px; margin-bottom: 8px; padding: 8px; background: rgba(123, 47, 247, 0.12); border: 1px solid rgba(123, 47, 247, 0.35); border-radius: 12px; width: fit-content; }
   .attach-preview.show { display: flex; }
   .attach-preview img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); }
   .attach-preview span { font-size: 12px; color: #c7a6ff; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attach-preview button { background: rgba(255, 80, 80, 0.2); border: 1px solid rgba(255, 80, 80, 0.5); color: #ff9a9a; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 14px; }
-
   .input-row { display: flex; gap: 8px; align-items: flex-end; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 6px; transition: border-color .2s, box-shadow .2s; }
   .input-row:focus-within { border-color: rgba(123, 47, 247, 0.7); box-shadow: 0 0 0 3px rgba(123, 47, 247, 0.15); }
-
   .plus-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #c7a6ff; font-size: 24px; font-weight: 600; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; transition: .2s; line-height: 1; }
   .plus-btn:hover { background: rgba(123, 47, 247, 0.25); border-color: rgba(123, 47, 247, 0.6); box-shadow: 0 0 14px rgba(123, 47, 247, 0.4); }
-
   #prompt { flex: 1; background: transparent; border: none; outline: none; color: #e8e8f0; font-size: 15px; font-family: inherit; resize: none; max-height: 140px; line-height: 1.5; padding: 10px 4px; }
   #prompt::placeholder { color: #5c5c78; }
-
   #send { width: 44px; height: 44px; border-radius: 12px; border: none; background: linear-gradient(135deg, #7b2ff7, #00d4ff); color: #fff; font-size: 18px; cursor: pointer; transition: .2s; flex-shrink: 0; }
   #send:hover { transform: scale(1.06); box-shadow: 0 0 20px rgba(123, 47, 247, 0.6); }
   #send:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
-
   .gallery-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; display: none; align-items: flex-end; justify-content: center; padding: 16px; backdrop-filter: blur(6px); }
   .gallery-modal.show { display: flex; }
   .gallery-box { background: #121220; border: 1px solid rgba(123, 47, 247, 0.45); border-radius: 20px; width: 100%; max-width: 640px; max-height: 72vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.7); animation: slideUp .25s ease; }
   @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
-
   .gallery-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); }
   .gallery-header h3 { font-size: 15px; color: #c7a6ff; font-weight: 600; }
   .gallery-close { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #c7c7dd; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 15px; }
   .gallery-close:hover { background: rgba(255,255,255,0.14); }
-
   .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; overflow-y: auto; flex: 1; }
   .gallery-empty { grid-column: 1/-1; padding: 40px 20px; text-align: center; color: #6a6a88; font-size: 13.5px; }
   .gallery-footer { padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center; }
   .gallery-footer button { background: rgba(0, 212, 255, 0.16); border: 1px solid rgba(0, 212, 255, 0.45); color: #6ee7ff; padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
   .gallery-footer button:hover { background: rgba(0, 212, 255, 0.3); }
   .gallery-footer span { font-size: 12px; color: #6a6a88; }
-
   .hint { font-size: 11.5px; color: #5c5c78; margin-top: 8px; padding-left: 6px; }
-
-  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: #ff9a9a; display: inline-block; margin-left: auto; }
-  .status-dot.on { background: #a0ff64; }
 </style>
 </head>
 <body>
@@ -89,7 +76,6 @@
 <div class="blob b1"></div>
 <div class="blob b2"></div>
 <div class="blob b3"></div>
-
 <div class="app">
   <header>
     <div class="logo">N</div>
@@ -99,7 +85,6 @@
     </div>
     <span class="status-dot" id="statusDot" title="conexão"></span>
   </header>
-
   <div class="chat" id="chat">
     <div class="msg bot">
       <div class="bubble">
@@ -107,14 +92,12 @@
       </div>
     </div>
   </div>
-
   <div class="input-area">
     <div class="attach-preview" id="attachPreview">
       <img id="attachImg" src="" alt="">
       <span id="attachName">foto.png</span>
       <button id="attachRemove" title="Remover">✕</button>
     </div>
-
     <div class="input-row">
       <button class="plus-btn" id="plusBtn" title="Anexar foto da galeria">+</button>
       <textarea id="prompt" rows="1" placeholder="Escreva livremente..."></textarea>
@@ -123,9 +106,7 @@
     <div class="hint">Enter envia · Shift+Enter quebra linha</div>
   </div>
 </div>
-
 <input type="file" id="fileInput" accept="image/*" style="display:none">
-
 <div class="gallery-modal" id="galleryModal">
   <div class="gallery-box">
     <div class="gallery-header">
@@ -141,7 +122,6 @@
     </div>
   </div>
 </div>
-
 <script>
 const chat = document.getElementById('chat');
 const promptEl = document.getElementById('prompt');
@@ -157,26 +137,17 @@ const galleryGrid = document.getElementById('galleryGrid');
 const galleryClose = document.getElementById('galleryClose');
 const galleryPickFile = document.getElementById('galleryPickFile');
 const statusDot = document.getElementById('statusDot');
-
 let imagemAnexada = null;
 
-// ============================================================
-// KEEP-ALIVE — ping a cada 4 min pra evitar cold start do Render free
-// ============================================================
 async function pingar() {
   try {
     const r = await fetch('/api/ping', { method: 'GET' });
     statusDot.classList.toggle('on', r.ok);
-  } catch (e) {
-    statusDot.classList.remove('on');
-  }
+  } catch (e) { statusDot.classList.remove('on'); }
 }
 pingar();
 setInterval(pingar, 4 * 60 * 1000);
 
-// ============================================================
-// BOTÃO +
-// ============================================================
 plusBtn.onclick = async function() {
   galleryModal.classList.add('show');
   galleryGrid.innerHTML = '<div class="gallery-empty">carregando fotos da galeria...</div>';
@@ -187,11 +158,7 @@ plusBtn.onclick = async function() {
         multiple: false
       });
       const file = await handle.getFile();
-      if (file) {
-        await carregarArquivo(file);
-        galleryModal.classList.remove('show');
-        return;
-      }
+      if (file) { await carregarArquivo(file); galleryModal.classList.remove('show'); return; }
     } catch (e) {}
   }
   setTimeout(function() {
@@ -222,9 +189,7 @@ function renderGaleriaVazia() {
 }
 
 galleryClose.onclick = function() { galleryModal.classList.remove('show'); };
-galleryModal.addEventListener('click', function(e) {
-  if (e.target === galleryModal) galleryModal.classList.remove('show');
-});
+galleryModal.addEventListener('click', function(e) { if (e.target === galleryModal) galleryModal.classList.remove('show'); });
 galleryPickFile.onclick = function() { fileInput.click(); };
 
 fileInput.addEventListener('change', async function(e) {
@@ -236,23 +201,12 @@ fileInput.addEventListener('change', async function(e) {
 });
 
 async function carregarArquivo(file) {
-  if (!file.type.startsWith('image/')) {
-    alert('Escolhe uma imagem (PNG, JPG, GIF, WEBP).');
-    return;
-  }
-  if (file.size > 8 * 1024 * 1024) {
-    alert('Imagem muito grande. Máximo 8MB.');
-    return;
-  }
+  if (!file.type.startsWith('image/')) { alert('Escolhe uma imagem (PNG, JPG, GIF, WEBP).'); return; }
+  if (file.size > 8 * 1024 * 1024) { alert('Imagem muito grande. Máximo 8MB.'); return; }
   const reader = new FileReader();
   reader.onload = function(ev) {
     const dataUrl = ev.target.result;
-    imagemAnexada = {
-      base64: dataUrl.split(',')[1],
-      mime: file.type,
-      name: file.name,
-      dataUrl: dataUrl
-    };
+    imagemAnexada = { base64: dataUrl.split(',')[1], mime: file.type, name: file.name, dataUrl: dataUrl };
     attachImg.src = dataUrl;
     attachName.textContent = file.name;
     attachPreview.classList.add('show');
@@ -267,9 +221,7 @@ attachRemove.onclick = function() {
   attachImg.src = '';
 };
 
-function escapeHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
+function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 function renderTexto(texto) {
   let html = escapeHtml(texto);
@@ -282,9 +234,7 @@ function renderTexto(texto) {
   html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/\n/g, '<br>');
-  html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
-    return blocos[parseInt(idx)];
-  });
+  html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) { return blocos[parseInt(idx)]; });
   return html;
 }
 
@@ -297,9 +247,6 @@ function addMsg(tipo, html) {
   return div;
 }
 
-// ============================================================
-// ENVIO — streaming SSE com timeout grande e fallback
-// ============================================================
 let enviando = false;
 
 async function enviar() {
@@ -308,9 +255,7 @@ async function enviar() {
   if (!texto && !imagemAnexada) return;
 
   let userHtml = '<div class="bubble">';
-  if (imagemAnexada) {
-    userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
-  }
+  if (imagemAnexada) userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
   if (texto) userHtml += escapeHtml(texto);
   userHtml += '</div>';
   addMsg('user', userHtml);
@@ -350,16 +295,12 @@ async function enviar() {
   let recebeuAlgo = false;
 
   try {
-    // timeout de 5 minutos pro cold start + resposta longa
     const controller = new AbortController();
     const timeoutId = setTimeout(function() { controller.abort(); }, 5 * 60 * 1000);
 
     const resp = await fetch('/api/chat-stream', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream'
-      },
+      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
       body: JSON.stringify(payload),
       signal: controller.signal
     });
@@ -368,10 +309,7 @@ async function enviar() {
 
     if (!resp.ok) {
       let errTxt = 'erro ' + resp.status;
-      try {
-        const j = await resp.json();
-        if (j.error) errTxt = j.error;
-      } catch (e) {}
+      try { const j = await resp.json(); if (j.error) errTxt = j.error; } catch (e) {}
       throw new Error(errTxt);
     }
 
@@ -420,17 +358,13 @@ async function enviar() {
     const p = document.createElement('div');
     p.style.color = '#ff9a9a';
     if (isAbort) {
-      p.textContent = 'tempo esgotado (5 min). o servidor pode ter dormido ou travado. tenta de novo — agora ele tá quente.';
+      p.textContent = 'tempo esgotado (5 min). o servidor pode ter dormido ou travado. tenta de novo.';
     } else if (erro.message && erro.message.includes('Failed to fetch')) {
-      p.textContent = 'falha de conexão. o Render free dormiu ou caiu. espera 30s e manda de novo — deve voltar.';
+      p.textContent = 'falha de conexão. o Render free dormiu ou caiu. espera 30s e manda de novo.';
     } else {
       p.textContent = 'deu erro: ' + erro.message;
     }
-    if (contentEl) {
-      contentEl.appendChild(p);
-    } else {
-      bubble.appendChild(p);
-    }
+    if (contentEl) { contentEl.appendChild(p); } else { bubble.appendChild(p); }
   } finally {
     clearInterval(interval);
     sendBtn.disabled = false;
@@ -445,10 +379,7 @@ promptEl.addEventListener('input', function() {
 });
 
 promptEl.addEventListener('keydown', function(e) {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    enviar();
-  }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); }
 });
 
 sendBtn.addEventListener('click', enviar);
