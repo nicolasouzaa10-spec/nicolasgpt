@@ -130,6 +130,23 @@
   .video-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #a855f7, #38bdf8); transition: width .2s linear; }
   .video-time { font-size: 11px; color: #8c94ab; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
 
+  .slide-card { margin-top: 10px; border: 1px solid rgba(110,168,255,0.45); border-radius: 14px; overflow: hidden; background: #080a10; max-width: 100%; }
+  .slide-stage { position: relative; width: 100%; aspect-ratio: 16/9; background: radial-gradient(circle at 20% 20%, #1a2547 0%, #0b1020 60%); padding: 22px 26px; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+  .slide-title { font-size: 22px; font-weight: 800; color: #9fc6ff; line-height: 1.2; margin-bottom: 10px; }
+  .slide-sub { font-size: 13px; color: #8fb4ff; }
+  .slide-list { margin: 0; padding-left: 18px; color: #dfe5f2; font-size: 13.5px; line-height: 1.6; }
+  .slide-list li { margin-bottom: 4px; }
+  .slide-quote { font-size: 16px; font-style: italic; color: #dfe5f2; border-left: 3px solid #7b6cff; padding-left: 12px; line-height: 1.5; }
+  .slide-quote-author { font-size: 12px; color: #8c94ab; margin-top: 10px; }
+  .slide-footer { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0d1018; border-top: 1px solid rgba(255,255,255,0.07); }
+  .slide-btn { background: rgba(110,168,255,0.18); border: 1px solid rgba(110,168,255,0.5); color: #9fc6ff; border-radius: 8px; padding: 6px 12px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .slide-btn:hover { background: rgba(110,168,255,0.3); }
+  .slide-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .slide-counter { font-size: 12px; color: #8c94ab; min-width: 50px; text-align: center; font-variant-numeric: tabular-nums; }
+  .slide-dots { flex: 1; display: flex; gap: 4px; align-items: center; justify-content: center; overflow: hidden; }
+  .slide-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.18); }
+  .slide-dot.on { background: #6ea8ff; }
+
   .topic-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #6ea8ff; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
   .topic-divider::before, .topic-divider::after { content: ""; flex: 1; height: 1px; background: rgba(110,168,255,0.25); }
 
@@ -783,6 +800,109 @@ function montarPlayerVideo(videoData) {
   return card;
 }
 
+function montarPlayerApresentacao(apres) {
+  const card = document.createElement('div');
+  card.className = 'slide-card';
+  const stage = document.createElement('div');
+  stage.className = 'slide-stage';
+  const slides = apres.slides || [];
+  let idx = 0;
+
+  function render(i) {
+    const s = slides[i] || {};
+    stage.innerHTML = '';
+    const tipo = s.tipo || 'conteudo';
+    if (tipo === 'capa') {
+      const t = document.createElement('div');
+      t.className = 'slide-title';
+      t.textContent = s.titulo || apres.titulo || '';
+      stage.appendChild(t);
+      const sub = document.createElement('div');
+      sub.className = 'slide-sub';
+      sub.textContent = s.subtitulo || apres.subtitulo || '';
+      stage.appendChild(sub);
+    } else if (tipo === 'citacao') {
+      const q = document.createElement('div');
+      q.className = 'slide-quote';
+      q.textContent = '"' + (s.texto || '') + '"';
+      stage.appendChild(q);
+      if (s.autor) {
+        const a = document.createElement('div');
+        a.className = 'slide-quote-author';
+        a.textContent = '— ' + s.autor;
+        stage.appendChild(a);
+      }
+    } else if (tipo === 'encerramento') {
+      const t = document.createElement('div');
+      t.className = 'slide-title';
+      t.style.color = '#86efac';
+      t.textContent = s.titulo || 'Obrigado';
+      stage.appendChild(t);
+      if (s.subtitulo) {
+        const sub = document.createElement('div');
+        sub.className = 'slide-sub';
+        sub.textContent = s.subtitulo;
+        stage.appendChild(sub);
+      }
+    } else {
+      const t = document.createElement('div');
+      t.className = 'slide-title';
+      t.style.fontSize = '18px';
+      t.textContent = s.titulo || '';
+      stage.appendChild(t);
+      const ul = document.createElement('ul');
+      ul.className = 'slide-list';
+      (s.topicos || []).forEach(function(tp) {
+        const li = document.createElement('li');
+        li.textContent = tp;
+        ul.appendChild(li);
+      });
+      stage.appendChild(ul);
+    }
+  }
+
+  render(0);
+
+  const footer = document.createElement('div');
+  footer.className = 'slide-footer';
+  const prev = document.createElement('button');
+  prev.className = 'slide-btn';
+  prev.textContent = '◀';
+  const next = document.createElement('button');
+  next.className = 'slide-btn';
+  next.textContent = '▶';
+  const counter = document.createElement('span');
+  counter.className = 'slide-counter';
+  const dots = document.createElement('div');
+  dots.className = 'slide-dots';
+  const dotEls = [];
+  slides.forEach(function(_, i) {
+    const d = document.createElement('span');
+    d.className = 'slide-dot' + (i === 0 ? ' on' : '');
+    dots.appendChild(d);
+    dotEls.push(d);
+  });
+  footer.appendChild(prev);
+  footer.appendChild(counter);
+  footer.appendChild(next);
+  footer.appendChild(dots);
+
+  function atualizar() {
+    render(idx);
+    counter.textContent = (idx + 1) + ' / ' + slides.length;
+    dotEls.forEach(function(d, i) { d.classList.toggle('on', i === idx); });
+    prev.disabled = idx === 0;
+    next.disabled = idx === slides.length - 1;
+  }
+  prev.onclick = function() { if (idx > 0) { idx--; atualizar(); } };
+  next.onclick = function() { if (idx < slides.length - 1) { idx++; atualizar(); } };
+  atualizar();
+
+  card.appendChild(stage);
+  card.appendChild(footer);
+  return card;
+}
+
 let blobsParaRevogar = [];
 function abrirPreviaSite(htmlCode) {
   const html = (htmlCode && (htmlCode.trim().startsWith("<!DOCTYPE") || /^\s*<html/i.test(htmlCode)))
@@ -1102,6 +1222,7 @@ function recriarMensagemBot(m) {
     contentEl.appendChild(dl);
   }
   if (m.videoData) contentEl.appendChild(montarPlayerVideo(m.videoData));
+  if (m.presentationData) contentEl.appendChild(montarPlayerApresentacao(m.presentationData));
   if (m.sources && m.sources.length) {
     const fb = renderFontes(m.sources);
     if (fb) contentEl.appendChild(fb);
@@ -1419,6 +1540,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
   let ultimoHtmlRender = '';
   let imagemGerada = null;
   let videoGerado = null;
+  let apresentacaoGerada = null;
   let sourcesRecebidas = [];
   let topicChanged = false;
   let raciocinioDetectado = false;
@@ -1568,6 +1690,12 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
             contentEl.appendChild(montarPlayerVideo(videoGerado));
             chat.scrollTop = chat.scrollHeight;
           }
+          if (j.presentation) {
+            recebeuAlgo = true;
+            apresentacaoGerada = j.presentation;
+            contentEl.appendChild(montarPlayerApresentacao(apresentacaoGerada));
+            chat.scrollTop = chat.scrollHeight;
+          }
           if (j.error) {
             contentEl.innerHTML = '<span style="color:#ff8a8a">deu erro: ' + escapeHtml(j.error) + '</span>';
           }
@@ -1605,6 +1733,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         contentEl.appendChild(dl);
       }
       if (videoGerado) contentEl.appendChild(montarPlayerVideo(videoGerado));
+      if (apresentacaoGerada) contentEl.appendChild(montarPlayerApresentacao(apresentacaoGerada));
       const fb = renderFontes(sourcesRecebidas);
       if (fb) contentEl.appendChild(fb);
       const htmlMatch = textoLimpo.match(/```html\s*\n([\s\S]*?)```/i);
@@ -1623,14 +1752,15 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
       }
     }
 
-    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : textoLimpo);
-    if (textoFinal || imagemGerada || videoGerado) {
+    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : (apresentacaoGerada ? (textoLimpo || 'Apresentação gerada') : textoLimpo));
+    if (textoFinal || imagemGerada || videoGerado || apresentacaoGerada) {
       salvarMensagemNaConversa(conv, {
         role: 'bot',
         text: textoFinal,
         pensamento: pensamentoFinal || null,
         imageDataUrl: imagemGerada || null,
         videoData: videoGerado || null,
+        presentationData: apresentacaoGerada || null,
         sources: sourcesRecebidas,
         topicBreak: topicChanged,
         ts: Date.now()
@@ -1652,13 +1782,14 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         note.textContent = '⏹ geração interrompida';
         contentEl.appendChild(note);
       }
-      if (conv && (textoParcial || imagemGerada || videoGerado)) {
+      if (conv && (textoParcial || imagemGerada || videoGerado || apresentacaoGerada)) {
         salvarMensagemNaConversa(conv, {
           role: 'bot',
           text: textoParcial || '...',
           pensamento: semPensamento.pensamento || null,
           imageDataUrl: imagemGerada || null,
           videoData: videoGerado || null,
+          presentationData: apresentacaoGerada || null,
           sources: sourcesRecebidas,
           topicBreak: topicChanged,
           interrupted: true,
