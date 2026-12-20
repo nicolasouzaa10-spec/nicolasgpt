@@ -63,6 +63,7 @@
   #send { height: 50px; padding: 0 16px; border-radius: 16px; border: none; background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: .2s; flex-shrink: 0; align-self: flex-end; box-shadow: 0 4px 18px rgba(86,130,255,0.3); }
   #send:hover { filter: brightness(1.08); }
   #send:disabled { opacity: 0.45; cursor: not-allowed; filter: none; box-shadow: none; }
+  #send.stopping { background: linear-gradient(135deg, #ef4444, #f97316); box-shadow: 0 4px 18px rgba(239,68,68,0.35); opacity: 1; }
   .gallery-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; display: none; align-items: flex-end; justify-content: center; padding: 16px; backdrop-filter: blur(6px); }
   .gallery-modal.show { display: flex; }
   .gallery-box { background: #111420; border: 1px solid rgba(110,168,255,0.3); border-radius: 20px; width: 100%; max-width: 640px; max-height: 72vh; display: flex; flex-direction: column; overflow: hidden; animation: slideUp .22s ease; }
@@ -89,12 +90,10 @@
   .edit-actions button.cancel { background: rgba(255,255,255,0.06); color: #9aa2b8; border: 1px solid rgba(255,255,255,0.14); }
   .edit-limit-msg { color: #ff8a8a; font-size: 12px; font-weight: 600; margin-top: 4px; text-align: right; }
 
-  /* Bloco de raciocínio */
   .reasoning-box { margin-bottom: 10px; border: 1px solid rgba(168,85,247,0.35); background: rgba(168,85,247,0.07); border-radius: 10px; overflow: hidden; font-size: 13px; white-space: normal; }
   .reasoning-toggle { width: 100%; background: transparent; border: none; color: #c4a6ff; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
   .reasoning-body { padding: 0 12px 10px; color: #b9c2dc; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; font-style: italic; border-top: 1px solid rgba(168,85,247,0.18); padding-top: 8px; }
   .reasoning-body.hidden { display: none; }
-  .reasoning-status { font-size: 11.5px; color: #c4a6ff; font-style: italic; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 
   .sources-box { margin-top: 10px; padding: 10px 12px; background: rgba(110,168,255,0.08); border: 1px solid rgba(110,168,255,0.25); border-radius: 10px; font-size: 12.5px; white-space: normal; }
   .sources-box strong { display: block; color: #8bb8ff; margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
@@ -133,6 +132,8 @@
 
   .topic-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #6ea8ff; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
   .topic-divider::before, .topic-divider::after { content: ""; flex: 1; height: 1px; background: rgba(110,168,255,0.25); }
+
+  .stopped-note { color: #fca5a5; font-size: 12.5px; font-style: italic; margin-top: 6px; display: inline-block; }
 
   .history-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 120; display: none; backdrop-filter: blur(4px); }
   .history-overlay.show { display: block; }
@@ -313,6 +314,8 @@ const siteDownloadHtml = document.getElementById('siteDownloadHtml');
 let imagemAnexada = null;
 let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica';
 let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
+let enviando = false;
+let abortControllerAtual = null;
 
 function aplicarEstadoPesquisa() {
   searchToggle.classList.toggle('active', pesquisaAtiva);
@@ -325,6 +328,24 @@ searchToggle.onclick = function() {
   localStorage.setItem('nicolasgpt_search', pesquisaAtiva ? '1' : '0');
   aplicarEstadoPesquisa();
 };
+
+function alternarBotaoEnviarParaParar(parando) {
+  if (parando) {
+    sendBtn.textContent = '⏹ Parar';
+    sendBtn.classList.add('stopping');
+    sendBtn.disabled = false;
+  } else {
+    sendBtn.textContent = 'Enviar';
+    sendBtn.classList.remove('stopping');
+    sendBtn.disabled = false;
+  }
+}
+
+function interromperGeracao() {
+  if (abortControllerAtual) {
+    try { abortControllerAtual.abort(); } catch (e) {}
+  }
+}
 
 // ===== Player de vídeo IA =====
 function montarPlayerVideo(videoData) {
@@ -782,6 +803,12 @@ function recriarMensagemBot(m) {
     const fb = renderFontes(m.sources);
     if (fb) contentEl.appendChild(fb);
   }
+  if (m.interrupted) {
+    const note = document.createElement('div');
+    note.className = 'stopped-note';
+    note.textContent = '⏹ geração interrompida';
+    bubble.appendChild(note);
+  }
   div.appendChild(bubble);
   return div;
 }
@@ -1095,9 +1122,7 @@ attachRemove.onclick = function() {
   attachImg.src = '';
 };
 
-let enviando = false;
-
-async function processarStreamChat(payload, conv, botDiv, bubble, linha, intervalRef) {
+async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
   let segundos = 0;
   let modoCoding = false;
   const interval = setInterval(function() {
@@ -1106,7 +1131,6 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
     if (!el) return;
     if (!modoCoding) el.textContent = 'Pensando (' + segundos + 's)...';
   }, 1000);
-  intervalRef.id = interval;
 
   let contentEl = null;
   let textoAcumulado = '';
@@ -1119,6 +1143,10 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
   let raciocinioDetectado = false;
   let reasoningBox = null;
   let reasoningBody = null;
+  let interrompido = false;
+
+  abortControllerAtual = new AbortController();
+  const controller = abortControllerAtual;
 
   function entrarModoCoding() {
     if (modoCoding) return;
@@ -1153,7 +1181,6 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
   }
 
   try {
-    const controller = new AbortController();
     const timeoutId = setTimeout(function() { controller.abort(); }, 5 * 60 * 1000);
 
     const resp = await fetch('/api/chat-stream', {
@@ -1189,9 +1216,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
         if (data === '[DONE]') continue;
         try {
           const j = JSON.parse(data);
-          if (j.reasoningStart) {
-            ativarBlocoRaciocinio();
-          }
+          if (j.reasoningStart) ativarBlocoRaciocinio();
           if (j.topicChanged) {
             topicChanged = true;
             addTopicDivider();
@@ -1266,8 +1291,9 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
       semMemoriaFinal.novas.forEach(function(m) { adicionarMemoria(m); });
     }
 
-    if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
-    else {
+    if (!recebeuAlgo) {
+      contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
+    } else {
       aplicarRender(contentEl, textoLimpo);
       if (imagemGerada) {
         const img = document.createElement('img');
@@ -1323,12 +1349,42 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
     clearInterval(interval);
     try { linha.remove(); } catch (e) {}
     const isAbort = erro.name === 'AbortError';
-    const p = document.createElement('div');
-    p.style.color = '#ff8a8a';
-    if (isAbort) p.textContent = 'tempo esgotado (5 min). tenta de novo.';
-    else if (erro.message && erro.message.includes('Failed to fetch')) p.textContent = 'falha de conexão. espera 30s e manda de novo.';
-    else p.textContent = 'deu erro: ' + erro.message;
-    if (contentEl) contentEl.appendChild(p); else bubble.appendChild(p);
+    if (isAbort) {
+      interrompido = true;
+      const semPensamento = extrairPensamentoDoTexto(textoAcumulado);
+      const semMemoria = extrairMemoriasDoTexto(semPensamento.limpo);
+      const textoParcial = semMemoria.limpo;
+      if (contentEl) {
+        aplicarRender(contentEl, textoParcial);
+        const note = document.createElement('div');
+        note.className = 'stopped-note';
+        note.textContent = '⏹ geração interrompida';
+        contentEl.appendChild(note);
+      }
+      if (conv && (textoParcial || imagemGerada || videoGerado)) {
+        salvarMensagemNaConversa(conv, {
+          role: 'bot',
+          text: textoParcial || '...',
+          pensamento: semPensamento.pensamento || null,
+          imageDataUrl: imagemGerada || null,
+          videoData: videoGerado || null,
+          sources: sourcesRecebidas,
+          topicBreak: topicChanged,
+          interrupted: true,
+          ts: Date.now()
+        });
+        renderHistoryList();
+      }
+    } else {
+      const p = document.createElement('div');
+      p.style.color = '#ff8a8a';
+      if (erro.message && erro.message.includes('Failed to fetch')) p.textContent = 'falha de conexão. espera 30s e manda de novo.';
+      else p.textContent = 'deu erro: ' + erro.message;
+      if (contentEl) contentEl.appendChild(p); else bubble.appendChild(p);
+    }
+  } finally {
+    clearInterval(interval);
+    abortControllerAtual = null;
   }
 }
 
@@ -1351,8 +1407,8 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   });
 
   if (enviando) return;
-  sendBtn.disabled = true;
   enviando = true;
+  alternarBotaoEnviarParaParar(true);
 
   const botDiv = addMsg('bot', '');
   const bubble = document.createElement('div');
@@ -1364,7 +1420,6 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   botDiv.appendChild(bubble);
   chat.scrollTop = chat.scrollHeight;
 
-  const intervalRef = { id: null };
   const payload = {
     message: novoTexto,
     image: null,
@@ -1375,10 +1430,10 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   };
 
   try {
-    await processarStreamChat(payload, conv, botDiv, bubble, linha, intervalRef);
+    await processarStreamChat(payload, conv, botDiv, bubble, linha);
   } finally {
-    sendBtn.disabled = false;
     enviando = false;
+    alternarBotaoEnviarParaParar(false);
     promptEl.focus();
   }
 }
@@ -1428,8 +1483,8 @@ async function enviar() {
   attachPreview.classList.remove('show');
   attachImg.src = '';
   imagemAnexada = null;
-  sendBtn.disabled = true;
   enviando = true;
+  alternarBotaoEnviarParaParar(true);
 
   const botDiv = addMsg('bot', '');
   const bubble = document.createElement('div');
@@ -1441,24 +1496,31 @@ async function enviar() {
   botDiv.appendChild(bubble);
   chat.scrollTop = chat.scrollHeight;
 
-  const intervalRef = { id: null };
   try {
-    await processarStreamChat(payload, conv, botDiv, bubble, linha, intervalRef);
+    await processarStreamChat(payload, conv, botDiv, bubble, linha);
   } finally {
-    sendBtn.disabled = false;
     enviando = false;
+    alternarBotaoEnviarParaParar(false);
     promptEl.focus();
   }
 }
+
+sendBtn.addEventListener('click', function(e) {
+  if (enviando) {
+    e.preventDefault();
+    interromperGeracao();
+  } else {
+    enviar();
+  }
+});
 
 promptEl.addEventListener('input', function() {
   promptEl.style.height = 'auto';
   promptEl.style.height = Math.min(promptEl.scrollHeight, 120) + 'px';
 });
 promptEl.addEventListener('keydown', function(e) {
-  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!enviando) enviar(); }
 });
-sendBtn.addEventListener('click', enviar);
 
 (function restaurarUltima() {
   if (conversaAtualId) {
