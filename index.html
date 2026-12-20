@@ -84,12 +84,10 @@
   .sources-box a { display: block; color: #9fe2ff; text-decoration: none; margin: 4px 0; line-height: 1.4; word-break: break-word; }
   .sources-box a:hover { text-decoration: underline; }
 
-  /* Botão de prévia de site dentro do bloco de código */
   .site-actions { position: absolute; top: 8px; left: 8px; display: flex; gap: 6px; z-index: 2; }
   .preview-site-btn { background: rgba(56,189,248,0.16); border: 1px solid rgba(56,189,248,0.45); color: #7dd3fc; padding: 5px 9px; border-radius: 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; transition: .2s; }
   .preview-site-btn:hover { background: rgba(56,189,248,0.3); color: #bae6fd; }
 
-  /* Modal de prévia de site */
   .site-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.85); z-index: 160; display: none; flex-direction: column; padding: 10px; backdrop-filter: blur(5px); }
   .site-modal.show { display: flex; }
   .site-modal-box { background: #0d1018; border: 1px solid rgba(110,168,255,0.35); border-radius: 16px; width: 100%; max-width: 900px; margin: 0 auto; flex: 1; display: flex; flex-direction: column; overflow: hidden; max-height: calc(100vh - 20px); }
@@ -99,6 +97,9 @@
   .site-modal-actions a, .site-modal-actions button { background: rgba(110,168,255,0.14); border: 1px solid rgba(110,168,255,0.4); color: #9fc6ff; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; }
   .site-modal-body { flex: 1; background: #fff; position: relative; min-height: 300px; }
   .site-modal-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+
+  .topic-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #6ea8ff; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
+  .topic-divider::before, .topic-divider::after { content: ""; flex: 1; height: 1px; background: rgba(110,168,255,0.25); }
 
   .history-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 120; display: none; backdrop-filter: blur(4px); }
   .history-overlay.show { display: block; }
@@ -330,7 +331,7 @@ sitegenToggle.onclick = function() {
 let blobsParaRevogar = [];
 
 function abrirPreviaSite(htmlCode) {
-  const html = htmlCode && htmlCode.trim().startsWith("<!DOCTYPE") || /^\s*<html/i.test(htmlCode || "")
+  const html = (htmlCode && (htmlCode.trim().startsWith("<!DOCTYPE") || /^\s*<html/i.test(htmlCode)))
     ? htmlCode
     : '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body>' + (htmlCode || '') + '</body></html>';
 
@@ -522,6 +523,12 @@ function abrirConversa(id) {
     chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
   } else {
     conv.messages.forEach(function(m) {
+      if (m.topicBreak) {
+        const div = document.createElement('div');
+        div.className = 'topic-divider';
+        div.textContent = 'novo assunto';
+        chat.appendChild(div);
+      }
       const div = document.createElement('div');
       div.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot');
       const bubble = document.createElement('div');
@@ -727,6 +734,14 @@ function addMsg(tipo, html) {
   return div;
 }
 
+function addTopicDivider() {
+  const div = document.createElement('div');
+  div.className = 'topic-divider';
+  div.textContent = 'novo assunto';
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+}
+
 async function pingar() {
   try { const r = await fetch('/api/ping', { method: 'GET' }); statusDot.classList.toggle('on', r.ok); }
   catch (e) { statusDot.classList.remove('on'); }
@@ -859,6 +874,9 @@ async function enviar() {
   addMsg('user', userHtml);
 
   const conv = criarConversaSeNaoExistir(texto || 'Imagem enviada');
+  const historicoParaEnvio = conv.messages.slice(-6).map(function(m) {
+    return { role: m.role, text: m.text || '' };
+  });
   salvarMensagemNaConversa(conv, {
     role: 'user',
     text: texto,
@@ -873,7 +891,8 @@ async function enviar() {
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
     imagegen: gerarImagemAtiva,
-    sitegen: criarSiteAtivo
+    sitegen: criarSiteAtivo,
+    history: historicoParaEnvio
   };
 
   promptEl.value = '';
@@ -909,7 +928,7 @@ async function enviar() {
   let ultimoHtmlRender = '';
   let imagemGerada = null;
   let sourcesRecebidas = [];
-  let htmlSiteDetectado = null;
+  let topicChanged = false;
 
   function entrarModoCoding() {
     if (modoCoding) return;
@@ -956,6 +975,10 @@ async function enviar() {
         if (data === '[DONE]') continue;
         try {
           const j = JSON.parse(data);
+          if (j.topicChanged) {
+            topicChanged = true;
+            addTopicDivider();
+          }
           if (j.status) {
             const el = linha.querySelector('#thinking-text');
             if (el) el.textContent = j.status;
@@ -1034,11 +1057,9 @@ async function enviar() {
       const fb = renderFontes(sourcesRecebidas);
       if (fb) contentEl.appendChild(fb);
 
-      // Detecta bloco HTML grande e adiciona botão "Abrir prévia"
       const htmlMatch = textoLimpo.match(/```html\s*\n([\s\S]*?)```/i);
       const htmlPuro = htmlMatch ? htmlMatch[1] : (/<!DOCTYPE html/i.test(textoLimpo) ? textoLimpo : null);
       if (htmlPuro) {
-        htmlSiteDetectado = htmlPuro;
         const barra = document.createElement('div');
         barra.style.marginTop = '10px';
         barra.style.display = 'flex';
@@ -1059,6 +1080,7 @@ async function enviar() {
         text: textoFinal,
         imageDataUrl: imagemGerada || null,
         sources: sourcesRecebidas,
+        topicBreak: topicChanged,
         ts: Date.now()
       });
       renderHistoryList();
