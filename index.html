@@ -76,7 +76,7 @@
   /* Gaveta de histórico */
   .history-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 120; display: none; backdrop-filter: blur(4px); }
   .history-overlay.show { display: block; }
-  .history-drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(340px, 86vw); background: #0d1018; border-right: 1px solid rgba(110,168,255,0.2); z-index: 130; transform: translateX(-100%); transition: transform .25s ease; display: flex; flex-direction: column; }
+  .history-drawer { position: fixed; top: 0; left: 0; bottom: 0; width: min(360px, 88vw); background: #0d1018; border-right: 1px solid rgba(110,168,255,0.2); z-index: 130; transform: translateX(-100%); transition: transform .25s ease; display: flex; flex-direction: column; }
   .history-drawer.show { transform: translateX(0); }
   .history-head { padding: 18px 16px 12px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.07); }
   .history-head h3 { font-size: 15px; color: #8bb8ff; font-weight: 700; }
@@ -92,6 +92,20 @@
   .history-item-title { font-size: 13.5px; font-weight: 600; color: #eef1f7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .history-item-meta { font-size: 11px; color: #7c8499; margin-top: 2px; }
   .history-item-del { background: rgba(255,80,80,0.12); border: 1px solid rgba(255,80,80,0.3); color: #ff8a8a; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 12px; flex-shrink: 0; }
+
+  /* Modal de memória */
+  .memory-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.7); z-index: 140; display: none; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(5px); }
+  .memory-modal.show { display: flex; }
+  .memory-box { background: #111420; border: 1px solid rgba(110,168,255,0.35); border-radius: 18px; width: 100%; max-width: 460px; max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; }
+  .memory-head { padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.07); display: flex; align-items: center; justify-content: space-between; }
+  .memory-head h3 { font-size: 15px; color: #8bb8ff; font-weight: 700; }
+  .memory-body { padding: 12px 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .memory-item { background: #121622; border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 9px 11px; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; font-size: 13px; color: #dfe5f2; }
+  .memory-item button { background: rgba(255,80,80,0.14); border: 1px solid rgba(255,80,80,0.32); color: #ff8a8a; border-radius: 7px; width: 24px; height: 24px; cursor: pointer; font-size: 11px; flex-shrink: 0; }
+  .memory-footer { padding: 10px 16px; border-top: 1px solid rgba(255,255,255,0.07); display: flex; gap: 8px; }
+  .memory-footer input { flex: 1; background: #0c0f18; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 9px 11px; color: #eef1f7; font-size: 13px; outline: none; }
+  .memory-footer input:focus { border-color: rgba(110,168,255,0.55); }
+  .memory-footer button { background: linear-gradient(135deg, #7b6cff, #38bdf8); border: none; color: white; border-radius: 10px; padding: 0 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -103,6 +117,7 @@
     </div>
     <div class="header-actions">
       <span class="status-dot" id="statusDot" title="conexão"></span>
+      <button class="icon-btn" id="memoryBtn" title="Memória inteligente">🧠</button>
       <button class="icon-btn" id="historyBtn" title="Histórico de conversas">☰</button>
     </div>
   </header>
@@ -149,6 +164,20 @@
   <div class="history-list" id="historyList"></div>
 </aside>
 
+<div class="memory-modal" id="memoryModal">
+  <div class="memory-box">
+    <div class="memory-head">
+      <h3>Memória inteligente</h3>
+      <button class="gallery-close" id="memoryClose">✕</button>
+    </div>
+    <div class="memory-body" id="memoryBody"></div>
+    <div class="memory-footer">
+      <input id="memoryInput" placeholder="Adicionar memória manual...">
+      <button id="memoryAddBtn">Adicionar</button>
+    </div>
+  </div>
+</div>
+
 <input type="file" id="fileInput" accept="image/*" style="display:none">
 
 <div class="gallery-modal" id="galleryModal">
@@ -190,9 +219,98 @@ const historyClose = document.getElementById('historyClose');
 const historyList = document.getElementById('historyList');
 const newChatBtn = document.getElementById('newChatBtn');
 const clearHistoryBtn = document.getElementById('clearHistoryBtn');
+const memoryBtn = document.getElementById('memoryBtn');
+const memoryModal = document.getElementById('memoryModal');
+const memoryClose = document.getElementById('memoryClose');
+const memoryBody = document.getElementById('memoryBody');
+const memoryInput = document.getElementById('memoryInput');
+const memoryAddBtn = document.getElementById('memoryAddBtn');
 
 let imagemAnexada = null;
 let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica';
+
+// ===== Memória Inteligente =====
+const MEMORY_KEY = 'nicolasgpt_memories_v1';
+let memorias = carregarMemorias();
+
+function carregarMemorias() {
+  try {
+    const raw = localStorage.getItem(MEMORY_KEY);
+    const arr = raw ? JSON.parse(raw) : [];
+    return Array.isArray(arr) ? arr : [];
+  } catch (e) { return []; }
+}
+function salvarMemorias() {
+  try { localStorage.setItem(MEMORY_KEY, JSON.stringify(memorias)); } catch (e) {}
+}
+function adicionarMemoria(texto) {
+  const limpo = (texto || "").replace(/\s+/g, " ").trim();
+  if (!limpo || limpo.length < 3) return false;
+  const jaExiste = memorias.some(function(m) {
+    const t = typeof m === "string" ? m : m.texto;
+    return t && t.toLowerCase() === limpo.toLowerCase();
+  });
+  if (jaExiste) return false;
+  memorias.push({ texto: limpo, ts: Date.now() });
+  if (memorias.length > 50) memorias = memorias.slice(-50);
+  salvarMemorias();
+  renderMemorias();
+  return true;
+}
+function removerMemoria(idx) {
+  memorias.splice(idx, 1);
+  salvarMemorias();
+  renderMemorias();
+}
+function renderMemorias() {
+  memoryBody.innerHTML = '';
+  if (!memorias.length) {
+    const p = document.createElement('div');
+    p.className = 'history-empty';
+    p.textContent = 'Nada salvo ainda. Conforme você conversa, ele guarda preferências aqui.';
+    memoryBody.appendChild(p);
+    return;
+  }
+  memorias.slice().reverse().forEach(function(m, revIdx) {
+    const originalIdx = memorias.length - 1 - revIdx;
+    const texto = typeof m === "string" ? m : m.texto;
+    const item = document.createElement('div');
+    item.className = 'memory-item';
+    const span = document.createElement('span');
+    span.textContent = texto;
+    const btn = document.createElement('button');
+    btn.textContent = '✕';
+    btn.title = 'Apagar memória';
+    btn.onclick = function() { removerMemoria(originalIdx); };
+    item.appendChild(span);
+    item.appendChild(btn);
+    memoryBody.appendChild(item);
+  });
+}
+memoryBtn.onclick = function() {
+  renderMemorias();
+  memoryModal.classList.add('show');
+};
+memoryClose.onclick = function() { memoryModal.classList.remove('show'); };
+memoryModal.addEventListener('click', function(e) { if (e.target === memoryModal) memoryModal.classList.remove('show'); });
+memoryAddBtn.onclick = function() {
+  if (adicionarMemoria(memoryInput.value)) memoryInput.value = '';
+};
+memoryInput.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter') { e.preventDefault(); memoryAddBtn.click(); }
+});
+
+// Captura [MEMORIA: ...] no texto do modelo e limpa do visível
+function extrairMemoriasDoTexto(texto) {
+  if (!texto) return { limpo: "", novas: [] };
+  const regex = /\[MEMORIA:\s*([^\]]+)\]/gi;
+  const novas = [];
+  const limpo = texto.replace(regex, function(m, conteudo) {
+    if (conteudo && conteudo.trim()) novas.push(conteudo.trim());
+    return "";
+  });
+  return { limpo: limpo.replace(/\n{3,}/g, "\n\n").trim(), novas };
+}
 
 // ===== Histórico =====
 const HISTORY_KEY = 'nicolasgpt_history_v1';
@@ -205,7 +323,6 @@ function carregarHistorico() {
     return Array.isArray(arr) ? arr : [];
   } catch (e) { return []; }
 }
-
 function salvarHistoricoLista(lista) {
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(lista)); } catch (e) {}
 }
@@ -216,11 +333,9 @@ let conversaAtualId = localStorage.getItem(ACTIVE_CHAT_KEY) || null;
 function novoId() {
   return 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 7);
 }
-
 function getConversaAtual() {
   return historico.find(function(c) { return c.id === conversaAtualId; }) || null;
 }
-
 function criarConversaSeNaoExistir(primeiroTexto) {
   let conv = getConversaAtual();
   if (conv) return conv;
@@ -237,14 +352,12 @@ function criarConversaSeNaoExistir(primeiroTexto) {
   salvarHistoricoLista(historico);
   return conv;
 }
-
 function salvarMensagemNaConversa(conv, msg) {
   if (!conv) return;
   conv.messages.push(msg);
   conv.updatedAt = Date.now();
   salvarHistoricoLista(historico);
 }
-
 function removerConversa(id) {
   historico = historico.filter(function(c) { return c.id !== id; });
   salvarHistoricoLista(historico);
@@ -254,7 +367,6 @@ function removerConversa(id) {
   }
   renderHistoryList();
 }
-
 function abrirConversa(id) {
   const conv = historico.find(function(c) { return c.id === id; });
   if (!conv) return;
@@ -294,7 +406,6 @@ function abrirConversa(id) {
   chat.scrollTop = chat.scrollHeight;
   renderHistoryList();
 }
-
 function renderHistoryList() {
   historyList.innerHTML = '';
   if (!historico.length) {
@@ -326,7 +437,6 @@ function renderHistoryList() {
       historyList.appendChild(item);
     });
 }
-
 function abrirDrawer() {
   renderHistoryList();
   historyDrawer.classList.add('show');
@@ -583,7 +693,8 @@ async function enviar() {
   const payload = {
     message: texto,
     image: imagemAnexada ? { base64: imagemAnexada.base64, mime: imagemAnexada.mime } : null,
-    personality: personalidadeAtual
+    personality: personalidadeAtual,
+    memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean)
   };
 
   promptEl.value = '';
@@ -668,9 +779,10 @@ async function enviar() {
             if (!modoCoding && (j.delta.includes('```') || textoAcumulado.includes('```'))) entrarModoCoding();
             textoAcumulado += j.delta;
             recebeuAlgo = true;
-            if (textoAcumulado !== ultimoHtmlRender) {
-              ultimoHtmlRender = textoAcumulado;
-              aplicarRender(contentEl, textoAcumulado);
+            const extraido = extrairMemoriasDoTexto(textoAcumulado);
+            if (extraido.limpo !== ultimoHtmlRender) {
+              ultimoHtmlRender = extraido.limpo;
+              aplicarRender(contentEl, extraido.limpo);
             }
             chat.scrollTop = chat.scrollHeight;
           }
@@ -700,11 +812,20 @@ async function enviar() {
 
     clearInterval(interval);
     linha.remove();
-    if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
-    else aplicarRender(contentEl, textoAcumulado);
 
-    // salva resposta do bot no histórico
-    const textoFinal = imagemGerada ? (textoAcumulado || 'Imagem editada') : textoAcumulado;
+    const extraidoFinal = extrairMemoriasDoTexto(textoAcumulado);
+    const textoLimpo = extraidoFinal.limpo;
+
+    if (extraidoFinal.novas.length) {
+      let adicionou = false;
+      extraidoFinal.novas.forEach(function(m) { if (adicionarMemoria(m)) adicionou = true; });
+      if (adicionou) console.log("Memórias novas salvas.");
+    }
+
+    if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
+    else aplicarRender(contentEl, textoLimpo);
+
+    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem editada') : textoLimpo;
     if (textoFinal || imagemGerada) {
       salvarMensagemNaConversa(conv, {
         role: 'bot',
@@ -741,13 +862,13 @@ promptEl.addEventListener('keydown', function(e) {
 });
 sendBtn.addEventListener('click', enviar);
 
-// Restaura a última conversa ao abrir a página, se existir
 (function restaurarUltima() {
   if (conversaAtualId) {
     const conv = historico.find(function(c) { return c.id === conversaAtualId; });
     if (conv && conv.messages.length) abrirConversa(conversaAtualId);
   }
   renderHistoryList();
+  renderMemorias();
 })();
 
 promptEl.focus();
