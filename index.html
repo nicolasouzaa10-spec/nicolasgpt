@@ -167,7 +167,6 @@
   .memory-footer input:focus { border-color: rgba(110,168,255,0.55); }
   .memory-footer button { background: linear-gradient(135deg, #7b6cff, #38bdf8); border: none; color: white; border-radius: 10px; padding: 0 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
 
-  /* Modal de conta e perfil */
   .account-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 180; display: none; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(5px); }
   .account-modal.show { display: flex; }
   .account-box { background: #111420; border: 1px solid rgba(110,168,255,0.4); border-radius: 18px; width: 100%; max-width: 400px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
@@ -184,6 +183,7 @@
   .account-msg { font-size: 12.5px; text-align: center; min-height: 18px; }
   .account-msg.error { color: #ff8a8a; }
   .account-msg.ok { color: #86efac; }
+  .account-hint { font-size: 11.5px; color: #7c8499; text-align: center; }
   .profile-avatar { width: 64px; height: 64px; border-radius: 50%; background: #1c2238; border: 2px solid rgba(110,168,255,0.45); display: grid; place-items: center; font-size: 24px; color: #8bb8ff; margin: 0 auto; overflow: hidden; }
   .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .profile-name { text-align: center; font-weight: 700; font-size: 16px; margin-top: 4px; }
@@ -360,7 +360,6 @@ let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
 let enviando = false;
 let abortControllerAtual = null;
 
-// ===== Conta e sincronização =====
 const TOKEN_KEY = 'nicolasgpt_token';
 let tokenAtual = localStorage.getItem(TOKEN_KEY) || null;
 let usuarioAtual = null;
@@ -564,7 +563,7 @@ function renderAccountBody() {
   if (contaTabAtiva === 'login') {
     const inputEmail = document.createElement('input');
     inputEmail.type = 'email';
-    inputEmail.placeholder = 'Email';
+    inputEmail.placeholder = 'Email (Gmail)';
     const inputSenha = document.createElement('input');
     inputSenha.type = 'password';
     inputSenha.placeholder = 'Senha';
@@ -607,10 +606,13 @@ function renderAccountBody() {
   inputName.placeholder = 'Nome';
   const inputEmail = document.createElement('input');
   inputEmail.type = 'email';
-  inputEmail.placeholder = 'Email';
+  inputEmail.placeholder = 'Email @gmail.com';
   const inputSenha = document.createElement('input');
   inputSenha.type = 'password';
   inputSenha.placeholder = 'Senha (mín. 4 caracteres)';
+  const hintEmail = document.createElement('div');
+  hintEmail.className = 'account-hint';
+  hintEmail.textContent = 'Somente emails @gmail.com são aceitos.';
   const btn = document.createElement('button');
   btn.className = 'primary';
   btn.textContent = 'Criar conta';
@@ -618,6 +620,12 @@ function renderAccountBody() {
   msg.className = 'account-msg';
 
   btn.onclick = async function() {
+    const emailVal = inputEmail.value.trim().toLowerCase();
+    if (!/^[a-z0-9._%+-]+@gmail\.com$/.test(emailVal)) {
+      msg.textContent = 'use apenas um email @gmail.com para criar a conta';
+      msg.className = 'account-msg error';
+      return;
+    }
     msg.textContent = 'Criando conta...';
     msg.className = 'account-msg';
     const r = await fetch("/api/auth/register", {
@@ -625,7 +633,7 @@ function renderAccountBody() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         name: inputName.value,
-        email: inputEmail.value,
+        email: emailVal,
         password: inputSenha.value
       })
     });
@@ -645,19 +653,18 @@ function renderAccountBody() {
 
   accountBody.appendChild(inputName);
   accountBody.appendChild(inputEmail);
+  accountBody.appendChild(hintEmail);
   accountBody.appendChild(inputSenha);
   accountBody.appendChild(btn);
   accountBody.appendChild(msg);
 }
 
-// Intercepta o salvamento local pra empurrar pro servidor se tiver logado
 const salvarHistoricoListaOriginal = salvarHistoricoLista;
 salvarHistoricoLista = function(lista) {
   salvarHistoricoListaOriginal(lista);
   if (tokenAtual) sincronizarParaServidor();
 };
 
-// ===== Resto do app =====
 function aplicarEstadoPesquisa() {
   searchToggle.classList.toggle('active', pesquisaAtiva);
   searchToggle.title = pesquisaAtiva ? 'Pesquisa ligada (clique para desligar)' : 'Pesquisa desligada (clique para ligar)';
