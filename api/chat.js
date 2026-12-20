@@ -454,6 +454,112 @@ function montarBlocoLeituraDeLinks(leitura) {
   return partes.join("\n");
 }
 
+// ===== Gerador de apresentações =====
+function detectarPedidoDeApresentacao(message) {
+  if (!message) return false;
+  const m = message.toLowerCase();
+  const frases = ["apresentação","apresentacao","apresentar","slides","slide","deck","pitch deck","apresentação de slides","apresentacao de slides","powerpoint","ppt","slideshow","monte um deck","montar um deck","criar um deck","fazer um deck"];
+  const verbos = ["criar","crie","cria","montar","monte","monta","fazer","faça","faz","gerar","gere","gera","preparar","prepare","prepara","organizar","organize","quero","preciso"];
+  const temTema = /\b(sobre|de|do|da|para|com|acerca)\b/i.test(m);
+  const temTopicoListado = /:\s*\S+/.test(message) || /(?:tema|assunto|tópico|topico)\s*[:\-]?\s*\S+/i.test(message);
+  if (frases.some((f) => m.includes(f))) {
+    if (verbos.some((v) => m.includes(v)) || temTema || temTopicoListado) return true;
+  }
+  if (/^(cria|monte|monta|faz|faça|gera|gere|prepara|prepare)\b/i.test(m.trim()) && /(sobre|com \d+|\d+ slides|\d+ tópicos|\d+ topicos)/i.test(m)) return true;
+  return false;
+}
+
+function extrairTemaDeApresentacao(message) {
+  if (!message) return "";
+  let p = message.replace(/^(por favor,?\s*)?(crie|criar|cria|monte|montar|monta|faça|faz|fazer|gere|gerar|gera|prepara|preparar|prepare|quero|preciso de|me faz|me manda)\s+(uma\s+|um\s+)?(apresentação|apresentacao|apresentação de slides|apresentacao de slides|deck|pitch deck|slides|slide|powerpoint|ppt|slideshow)\s*/i, "").trim();
+  p = p.replace(/\b(com|de|em)?\s*\d+\s*(slides?|tópicos?|topicos?|páginas?|paginas?|seções?|secoes?)\b/gi, "").trim();
+  p = p.replace(/^(sobre|a respeito de|acerca de|do tema|da tema|tema|assunto|tópico|topico)\s*[:\-]?\s*/i, "").trim();
+  p = p.replace(/\s{2,}/g, " ").trim();
+  return p || message.trim();
+}
+
+function extrairQtdSlides(message, padrao = 8) {
+  if (!message) return padrao;
+  const m = message.match(/(\d{1,2})\s*(slides?|tópicos?|topicos?|páginas?|paginas?|seções?|secoes?)/i);
+  if (m) {
+    const n = parseInt(m[1], 10);
+    if (n >= 3 && n <= 20) return n;
+  }
+  return padrao;
+}
+
+function extrairJsonDeTexto(texto) {
+  if (!texto) return null;
+  const limpo = String(texto).replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
+  const primeiro = limpo.indexOf("{");
+  const ultimo = limpo.lastIndexOf("}");
+  if (primeiro === -1 || ultimo === -1 || ultimo <= primeiro) return null;
+  const candidato = limpo.slice(primeiro, ultimo + 1);
+  try { return JSON.parse(candidato); } catch (e) { return null; }
+}
+
+async function gerarApresentacao(temaOriginal, message, user) {
+  const tema = extrairTemaDeApresentacao(temaOriginal || message) || "Tema";
+  const qtd = extrairQtdSlides(message || temaOriginal, 8);
+  const nomeUsuario = user && user.name ? user.name : "";
+  const system = `Você é um roteirista de apresentações profissionais. Sua tarefa é montar um deck de slides em JSON puro, sem comentários, sem markdown, sem texto antes ou depois do JSON.
+
+Formato exato do JSON:
+{
+  "titulo": "título do deck",
+  "subtitulo": "subtítulo curto",
+  "tema": "tema central",
+  "autor": "${nomeUsuario || ""}",
+  "slides": [
+    { "tipo": "capa", "titulo": "...", "subtitulo": "..." },
+    { "tipo": "conteudo", "titulo": "...", "topicos": ["...", "...", "..."] },
+    { "tipo": "citacao", "texto": "...", "autor": "..." },
+    { "tipo": "encerramento", "titulo": "...", "subtitulo": "..." }
+  ]
+}
+
+Regras:
+- O primeiro slide é sempre "capa" e o último é sempre "encerramento".
+- Os slides do meio são "conteudo" (com 3 a 5 tópicos curtos e objetivos) ou uma "citacao" opcional.
+- Gere exatamente ${qtd} slides no total.
+- Títulos com no máximo 70 caracteres. Tópicos com no máximo 140 caracteres cada.
+- Idioma: português brasileiro.
+- Conteúdo real, específico e útil sobre o tema; não use placeholders genéricos.
+- Devolva APENAS o JSON, nada mais.`;
+
+  const userMsg = `Tema: ${tema}\nQuantidade de slides: ${qtd}\nPedido original: ${message || tema}`;
+
+  const modelos = [MODELO_TEXTO, ...MODELOS_VISAO];
+  let ultimoErro = "erro desconhecido";
+  for (const modelo of modelos) {
+    try {
+      const completion = await client.chat.completions.create({
+        model: modelo,
+        temperature: 0.6,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: userMsg },
+        ],
+      });
+      const raw = completion?.choices?.[0]?.message?.content;
+      const parsed = extrairJsonDeTexto(raw);
+      if (parsed && Array.isArray(parsed.slides) && parsed.slides.length) {
+        parsed.titulo = parsed.titulo || tema;
+        parsed.subtitulo = parsed.subtitulo || "";
+        parsed.tema = parsed.tema || tema;
+        parsed.autor = parsed.autor || nomeUsuario || "";
+        parsed.slides = parsed.slides.slice(0, 20);
+        return parsed;
+      }
+      ultimoErro = "JSON inválido do modelo";
+    } catch (e) {
+      ultimoErro = e?.error?.message || e?.message || String(e);
+      console.error(`apresentacao modelo ${modelo} falhou:`, ultimoErro);
+    }
+  }
+  throw new Error("não consegui gerar a apresentação: " + ultimoErro);
+}
+
 // ===== Helpers IA =====
 const MODELOS_VISAO = [
   "google/gemini-2.0-flash-exp:free",
@@ -475,6 +581,7 @@ app.get("/api/health", async (_req, res) => {
     contasAtivas: contas,
     supabaseConfigurado: Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY),
     leitorDeLinks: true,
+    geradorDeApresentacoes: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -537,6 +644,9 @@ Leitor de links:
 Criação de sites:
 - Quando o pedido for site, página web, landing page, portfólio, loja, painel ou app web, devolva em UM ÚNICO bloco \`\`\`html com HTML, CSS e JS embutidos.
 - HTML autocontido, começa com <!DOCTYPE html>, <head> com charset UTF-8 + viewport, fecha com </html>.
+
+Apresentações:
+- Quando o usuário pedir apresentação/slides/deck, o backend já gera o deck estruturado em JSON e devolve pelo stream como player interativo. Você só complementa com uma frase curta explicando ou oferecendo ajustes.
 
 Geração de vídeo / thumbnail:
 - Quando pedir vídeo, animação ou clipe, o backend gera cenas e player interativo. Você complementa com uma descrição curta do roteiro.
@@ -796,6 +906,22 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   if (raciocinioAtivo) res.write(`data: ${JSON.stringify({ reasoningStart: true })}\n\n`);
 
   const siteAtivo = detectarPedidoDeSite(message);
+  const vaiGerarApresentacao = !siteAtivo && !image && message && detectarPedidoDeApresentacao(message);
+  if (vaiGerarApresentacao) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Montando os slides da apresentação..." })}\n\n`);
+      const apresentacao = await gerarApresentacao(message, message, reqUser);
+      const legenda = `Apresentação pronta: "${apresentacao.titulo}" (${apresentacao.slides.length} slides). Use as setas para navegar; se quiser mudar o tom, a quantidade de slides ou focar num tópico, é só pedir.`;
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ presentation: apresentacao, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) {
+      console.error("erro gerarApresentacao:", e);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui montar a apresentação agora. Tenta de novo com o tema um pouco mais específico." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    }
+  }
+
   const vaiGerarVideo = !siteAtivo && !image && message && detectarPedidoDeVideo(message);
   if (vaiGerarVideo) {
     try {
