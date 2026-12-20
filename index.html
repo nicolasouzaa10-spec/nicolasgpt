@@ -77,7 +77,6 @@
   .gallery-footer span { font-size: 12px; color: #6a7288; }
   .download-img-btn { display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 10px; background: rgba(110,168,255,0.18); border: 1px solid rgba(110,168,255,0.45); color: #8bb8ff; font-size: 13px; font-weight: 600; text-decoration: none; }
 
-  /* Edição de mensagem */
   .edit-btn { background: transparent; border: none; color: #6e7894; font-size: 12px; cursor: pointer; padding: 2px 4px; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; transition: color .2s; }
   .edit-btn:hover { color: #9fc6ff; }
   .user .bubble-wrap { display: flex; flex-direction: column; align-items: flex-end; }
@@ -89,6 +88,13 @@
   .edit-actions button.save { background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; border: none; }
   .edit-actions button.cancel { background: rgba(255,255,255,0.06); color: #9aa2b8; border: 1px solid rgba(255,255,255,0.14); }
   .edit-limit-msg { color: #ff8a8a; font-size: 12px; font-weight: 600; margin-top: 4px; text-align: right; }
+
+  /* Bloco de raciocínio */
+  .reasoning-box { margin-bottom: 10px; border: 1px solid rgba(168,85,247,0.35); background: rgba(168,85,247,0.07); border-radius: 10px; overflow: hidden; font-size: 13px; white-space: normal; }
+  .reasoning-toggle { width: 100%; background: transparent; border: none; color: #c4a6ff; padding: 8px 10px; display: flex; align-items: center; justify-content: space-between; cursor: pointer; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; }
+  .reasoning-body { padding: 0 12px 10px; color: #b9c2dc; font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; font-style: italic; border-top: 1px solid rgba(168,85,247,0.18); padding-top: 8px; }
+  .reasoning-body.hidden { display: none; }
+  .reasoning-status { font-size: 11.5px; color: #c4a6ff; font-style: italic; display: flex; align-items: center; gap: 6px; margin-bottom: 8px; }
 
   .sources-box { margin-top: 10px; padding: 10px 12px; background: rgba(110,168,255,0.08); border: 1px solid rgba(110,168,255,0.25); border-radius: 10px; font-size: 12.5px; white-space: normal; }
   .sources-box strong { display: block; color: #8bb8ff; margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
@@ -542,6 +548,16 @@ function extrairMemoriasDoTexto(texto) {
   return { limpo: limpo.replace(/\n{3,}/g, "\n\n").trim(), novas };
 }
 
+function extrairPensamentoDoTexto(texto) {
+  if (!texto) return { limpo: texto || "", pensamento: "" };
+  const regex = /\[PENSAMENTO:\s*([\s\S]*?)\]/i;
+  const match = texto.match(regex);
+  if (!match) return { limpo: texto, pensamento: "" };
+  const pensamento = match[1].trim();
+  const limpo = texto.replace(regex, "").replace(/^\s+/, "");
+  return { limpo, pensamento };
+}
+
 // ===== Histórico =====
 const HISTORY_KEY = 'nicolasgpt_history_v1';
 const ACTIVE_CHAT_KEY = 'nicolasgpt_active_chat_v1';
@@ -612,6 +628,26 @@ function renderFontes(sources) {
     a.textContent = s.title || s.url;
     box.appendChild(a);
   });
+  return box;
+}
+
+function montarBlocoPensamento(pensamento) {
+  const box = document.createElement('div');
+  box.className = 'reasoning-box';
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'reasoning-toggle';
+  btn.innerHTML = '<span>🧠 Raciocínio</span><span class="reasoning-arrow">▾</span>';
+  const body = document.createElement('div');
+  body.className = 'reasoning-body';
+  body.textContent = pensamento;
+  btn.onclick = function() {
+    body.classList.toggle('hidden');
+    const seta = btn.querySelector('.reasoning-arrow');
+    if (seta) seta.textContent = body.classList.contains('hidden') ? '▸' : '▾';
+  };
+  box.appendChild(btn);
+  box.appendChild(body);
   return box;
 }
 
@@ -719,7 +755,10 @@ function recriarMensagemBot(m) {
   div.className = 'msg bot';
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
-  bubble.innerHTML = '<div class="content"></div>';
+  if (m.pensamento) {
+    bubble.appendChild(montarBlocoPensamento(m.pensamento));
+  }
+  bubble.innerHTML += '<div class="content"></div>';
   const contentEl = bubble.querySelector('.content');
   aplicarRender(contentEl, m.text || '');
   if (m.imageDataUrl) {
@@ -1077,6 +1116,9 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
   let videoGerado = null;
   let sourcesRecebidas = [];
   let topicChanged = false;
+  let raciocinioDetectado = false;
+  let reasoningBox = null;
+  let reasoningBody = null;
 
   function entrarModoCoding() {
     if (modoCoding) return;
@@ -1084,6 +1126,30 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
     const el = linha.querySelector('#thinking-text');
     if (el) el.textContent = 'Fazendo o script, por favor, espere!';
     linha.classList.add('coding');
+  }
+
+  function ativarBlocoRaciocinio() {
+    if (reasoningBox) return;
+    raciocinioDetectado = true;
+    const el = linha.querySelector('#thinking-text');
+    if (el) el.textContent = 'Analisando o problema com calma...';
+    reasoningBox = document.createElement('div');
+    reasoningBox.className = 'reasoning-box';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'reasoning-toggle';
+    btn.innerHTML = '<span>🧠 Raciocínio</span><span class="reasoning-arrow">▾</span>';
+    reasoningBody = document.createElement('div');
+    reasoningBody.className = 'reasoning-body';
+    reasoningBody.textContent = '';
+    btn.onclick = function() {
+      reasoningBody.classList.toggle('hidden');
+      const seta = btn.querySelector('.reasoning-arrow');
+      if (seta) seta.textContent = reasoningBody.classList.contains('hidden') ? '▸' : '▾';
+    };
+    reasoningBox.appendChild(btn);
+    reasoningBox.appendChild(reasoningBody);
+    bubble.insertBefore(reasoningBox, bubble.firstChild);
   }
 
   try {
@@ -1123,6 +1189,9 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
         if (data === '[DONE]') continue;
         try {
           const j = JSON.parse(data);
+          if (j.reasoningStart) {
+            ativarBlocoRaciocinio();
+          }
           if (j.topicChanged) {
             topicChanged = true;
             addTopicDivider();
@@ -1142,11 +1211,15 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
             if (!modoCoding && (j.delta.includes('```') || textoAcumulado.includes('```'))) entrarModoCoding();
             textoAcumulado += j.delta;
             recebeuAlgo = true;
-            const extraido = extrairMemoriasDoTexto(textoAcumulado);
-            if (extraido.limpo !== ultimoHtmlRender) {
-              ultimoHtmlRender = extraido.limpo;
+            const pensamentoExtraido = extrairPensamentoDoTexto(textoAcumulado);
+            if (raciocinioDetectado && reasoningBody) {
+              reasoningBody.textContent = pensamentoExtraido.pensamento || 'Analisando...';
+            }
+            const semMemoria = extrairMemoriasDoTexto(pensamentoExtraido.limpo);
+            if (semMemoria.limpo !== ultimoHtmlRender) {
+              ultimoHtmlRender = semMemoria.limpo;
               const box = contentEl.querySelector('.sources-box');
-              aplicarRender(contentEl, extraido.limpo);
+              aplicarRender(contentEl, semMemoria.limpo);
               if (box) contentEl.appendChild(box);
             }
             chat.scrollTop = chat.scrollHeight;
@@ -1184,11 +1257,13 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
     clearInterval(interval);
     linha.remove();
 
-    const extraidoFinal = extrairMemoriasDoTexto(textoAcumulado);
-    const textoLimpo = extraidoFinal.limpo;
+    const semPensamento = extrairPensamentoDoTexto(textoAcumulado);
+    const semMemoriaFinal = extrairMemoriasDoTexto(semPensamento.limpo);
+    const textoLimpo = semMemoriaFinal.limpo;
+    const pensamentoFinal = semPensamento.pensamento;
 
-    if (extraidoFinal.novas.length) {
-      extraidoFinal.novas.forEach(function(m) { adicionarMemoria(m); });
+    if (semMemoriaFinal.novas.length) {
+      semMemoriaFinal.novas.forEach(function(m) { adicionarMemoria(m); });
     }
 
     if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
@@ -1235,6 +1310,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha, interva
       salvarMensagemNaConversa(conv, {
         role: 'bot',
         text: textoFinal,
+        pensamento: pensamentoFinal || null,
         imageDataUrl: imagemGerada || null,
         videoData: videoGerado || null,
         sources: sourcesRecebidas,
@@ -1265,7 +1341,6 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   msgObj.ts = Date.now();
   conv.updatedAt = Date.now();
 
-  // Remove mensagens posteriores à editada (pergunta antiga + resposta antiga)
   conv.messages = conv.messages.slice(0, msgIndex + 1);
   salvarHistoricoLista(historico);
 
@@ -1335,7 +1410,6 @@ async function enviar() {
   salvarMensagemNaConversa(conv, novaMsg);
   const msgIndex = conv.messages.length - 1;
 
-  // Troca a bolha temporária pela bolha com botão de editar
   chat.removeChild(tempUserDiv);
   chat.appendChild(criarBolhaUsuario(novaMsg, msgIndex));
   chat.scrollTop = chat.scrollHeight;
