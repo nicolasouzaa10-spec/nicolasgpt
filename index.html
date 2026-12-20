@@ -1,143 +1,414 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>NicolasGPT Online</title>
-  <style>
-    body { margin: 0; background: #090914; color: #eee; font-family: system-ui, sans-serif; }
-    main { width: min(860px, calc(100% - 28px)); margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column; }
-    h1 { color: #9feeff; margin: 24px 0 4px; }
-    .sub { color: #999ab8; margin-bottom: 18px; }
-    #chat { flex: 1; padding: 10px 0 24px; }
-    .msg { padding: 13px 15px; margin: 12px 0; border-radius: 14px; white-space: pre-wrap; line-height: 1.55; word-break: break-word; }
-    .user { margin-left: 12%; background: #4331a8; }
-    .bot { margin-right: 12%; background: #17172a; border: 1px solid #303050; }
-    .bot p { margin: 0 0 10px; white-space: pre-wrap; }
-    .bot p:last-child { margin-bottom: 0; }
-    .bloco-codigo { position: relative; background: #0d0d18; border: 1px solid #333358; border-radius: 10px; padding: 12px; margin: 10px 0; }
-    .bloco-codigo pre { margin: 0; padding-top: 26px; overflow-x: auto; white-space: pre; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 13px; color: #e6e6f2; line-height: 1.45; }
-    .btn-copiar { position: absolute; top: 8px; right: 8px; background: #4331a8; color: #fff; border: 1px solid #6b5ce0; border-radius: 6px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
-    .btn-copiar:active { transform: scale(0.97); }
-    form { display: flex; gap: 8px; position: sticky; bottom: 0; padding: 14px 0 20px; background: #090914; }
-    textarea { flex: 1; min-height: 48px; resize: vertical; padding: 12px; border-radius: 12px; border: 1px solid #454568; background: #111122; color: white; font: inherit; }
-    button[type="submit"] { border: 0; border-radius: 12px; padding: 0 18px; background: linear-gradient(135deg, #7b2ff7, #00bde8); color: white; font-weight: 700; cursor: pointer; }
-    button[type="submit"]:disabled { opacity: .5; }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>NicolasGPT</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; background: #05050a; color: #e8e8f0; min-height: 100vh; overflow-x: hidden; }
+  .bg { position: fixed; inset: 0; z-index: -2; background: radial-gradient(circle at 15% 20%, rgba(120, 40, 220, 0.35), transparent 45%), radial-gradient(circle at 85% 15%, rgba(0, 180, 255, 0.28), transparent 45%), radial-gradient(circle at 50% 85%, rgba(255, 40, 140, 0.28), transparent 50%), linear-gradient(160deg, #06060f 0%, #0c0a1a 40%, #120a1f 70%, #05050a 100%); }
+  .bg::before { content: ''; position: absolute; inset: 0; background-image: linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px); background-size: 44px 44px; mask-image: radial-gradient(ellipse at center, black 20%, transparent 75%); }
+  .blob { position: fixed; border-radius: 50%; filter: blur(90px); opacity: 0.5; z-index: -1; animation: float 14s ease-in-out infinite; }
+  .blob.b1 { width: 380px; height: 380px; background: #7b2ff7; top: -90px; left: -80px; }
+  .blob.b2 { width: 420px; height: 420px; background: #00d4ff; bottom: -140px; right: -100px; animation-delay: -5s; }
+  .blob.b3 { width: 300px; height: 300px; background: #ff2d95; top: 40%; left: 60%; animation-delay: -9s; }
+  @keyframes float { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(40px, -30px) scale(1.12); } }
+
+  .app { max-width: 860px; margin: 0 auto; padding: 24px 18px 0; height: 100vh; display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid rgba(255,255,255,0.08); flex-wrap: wrap; }
+  .logo { width: 46px; height: 46px; border-radius: 14px; background: linear-gradient(135deg, #7b2ff7, #00d4ff); display: grid; place-items: center; font-weight: 800; font-size: 20px; color: #fff; box-shadow: 0 0 24px rgba(123, 47, 247, 0.55); flex-shrink: 0; }
+  .title { flex: 1; min-width: 140px; }
+  .title h1 { font-size: 21px; font-weight: 700; letter-spacing: -0.3px; background: linear-gradient(90deg, #c7a6ff, #6ee7ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .title p { font-size: 12px; color: #8a8aa8; margin-top: 2px; }
+
+  .chat { flex: 1; overflow-y: auto; padding: 20px 4px; display: flex; flex-direction: column; gap: 18px; scrollbar-width: thin; scrollbar-color: rgba(123,47,247,0.5) transparent; }
+  .chat::-webkit-scrollbar { width: 6px; }
+  .chat::-webkit-scrollbar-thumb { background: rgba(123,47,247,0.5); border-radius: 3px; }
+  .msg { max-width: 92%; animation: rise .3s ease; }
+  @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+  .msg.user { align-self: flex-end; }
+  .msg.bot { align-self: flex-start; }
+  .bubble { padding: 14px 18px; border-radius: 18px; font-size: 15px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+  .user .bubble { background: linear-gradient(135deg, #7b2ff7, #4f46e5); color: #fff; border-bottom-right-radius: 6px; box-shadow: 0 6px 20px rgba(123, 47, 247, 0.35); }
+  .bot .bubble { background: rgba(255,255,255,0.055); border: 1px solid rgba(255,255,255,0.09); border-bottom-left-radius: 6px; backdrop-filter: blur(10px); }
+  .bubble pre { background: #0a0a14; border: 1px solid rgba(110, 231, 255, 0.25); border-radius: 12px; padding: 14px; margin: 10px 0; overflow-x: auto; font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace; font-size: 13px; line-height: 1.5; color: #a9e6ff; }
+  .bubble code { background: rgba(0,0,0,0.35); padding: 2px 6px; border-radius: 5px; font-family: monospace; font-size: 13.5px; color: #a9e6ff; }
+  .bubble pre code { background: transparent; padding: 0; }
+  .msg-img { max-width: 260px; border-radius: 12px; margin-bottom: 8px; display: block; border: 1px solid rgba(255,255,255,0.15); }
+
+  .thinking-line { font-size: 13px; color: #9b8cff; font-style: italic; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+  .dot-pulse { width: 8px; height: 8px; border-radius: 50%; background: #9b8cff; animation: pulse 1s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
+
+  .input-area { padding: 12px 0 18px; border-top: 1px solid rgba(255,255,255,0.08); }
+  .attach-preview { display: none; align-items: center; gap: 10px; margin-bottom: 8px; padding: 8px; background: rgba(123, 47, 247, 0.12); border: 1px solid rgba(123, 47, 247, 0.35); border-radius: 12px; width: fit-content; }
+  .attach-preview.show { display: flex; }
+  .attach-preview img { width: 48px; height: 48px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,255,255,0.2); }
+  .attach-preview span { font-size: 12px; color: #c7a6ff; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .attach-preview button { background: rgba(255, 80, 80, 0.2); border: 1px solid rgba(255, 80, 80, 0.5); color: #ff9a9a; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 14px; }
+
+  .input-row { display: flex; gap: 8px; align-items: flex-end; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); border-radius: 18px; padding: 6px; transition: border-color .2s, box-shadow .2s; }
+  .input-row:focus-within { border-color: rgba(123, 47, 247, 0.7); box-shadow: 0 0 0 3px rgba(123, 47, 247, 0.15); }
+
+  .plus-btn { width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(255,255,255,0.06); color: #c7a6ff; font-size: 24px; font-weight: 600; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; transition: .2s; line-height: 1; }
+  .plus-btn:hover { background: rgba(123, 47, 247, 0.25); border-color: rgba(123, 47, 247, 0.6); box-shadow: 0 0 14px rgba(123, 47, 247, 0.4); }
+
+  #prompt { flex: 1; background: transparent; border: none; outline: none; color: #e8e8f0; font-size: 15px; font-family: inherit; resize: none; max-height: 140px; line-height: 1.5; padding: 10px 4px; }
+  #prompt::placeholder { color: #5c5c78; }
+
+  #send { width: 44px; height: 44px; border-radius: 12px; border: none; background: linear-gradient(135deg, #7b2ff7, #00d4ff); color: #fff; font-size: 18px; cursor: pointer; transition: .2s; flex-shrink: 0; }
+  #send:hover { transform: scale(1.06); box-shadow: 0 0 20px rgba(123, 47, 247, 0.6); }
+  #send:disabled { opacity: 0.4; cursor: not-allowed; transform: none; box-shadow: none; }
+
+  .gallery-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; display: none; align-items: flex-end; justify-content: center; padding: 16px; backdrop-filter: blur(6px); }
+  .gallery-modal.show { display: flex; }
+  .gallery-box { background: #121220; border: 1px solid rgba(123, 47, 247, 0.45); border-radius: 20px; width: 100%; max-width: 640px; max-height: 72vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 60px rgba(0,0,0,0.7); animation: slideUp .25s ease; }
+  @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+  .gallery-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .gallery-header h3 { font-size: 15px; color: #c7a6ff; font-weight: 600; }
+  .gallery-close { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.16); color: #c7c7dd; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 15px; }
+  .gallery-close:hover { background: rgba(255,255,255,0.14); }
+
+  .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; overflow-y: auto; flex: 1; }
+  .gallery-grid::-webkit-scrollbar { width: 4px; }
+  .gallery-grid::-webkit-scrollbar-thumb { background: rgba(123,47,247,0.5); border-radius: 2px; }
+  .gallery-item { aspect-ratio: 1/1; background: #1a1a2a; border: none; cursor: pointer; padding: 0; overflow: hidden; position: relative; }
+  .gallery-item img { width: 100%; height: 100%; object-fit: cover; display: block; transition: .2s; }
+  .gallery-item:hover img { transform: scale(1.06); opacity: 0.85; }
+  .gallery-empty { grid-column: 1/-1; padding: 40px 20px; text-align: center; color: #6a6a88; font-size: 13.5px; }
+  .gallery-footer { padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.08); display: flex; justify-content: space-between; align-items: center; }
+  .gallery-footer button { background: rgba(0, 212, 255, 0.16); border: 1px solid rgba(0, 212, 255, 0.45); color: #6ee7ff; padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .gallery-footer button:hover { background: rgba(0, 212, 255, 0.3); }
+  .gallery-footer span { font-size: 12px; color: #6a6a88; }
+
+  .hint { font-size: 11.5px; color: #5c5c78; margin-top: 8px; padding-left: 6px; }
+</style>
 </head>
 <body>
-  <main>
-    <h1>NicolasGPT</h1>
-    <div class="sub">Conversa livre e criação de scripts com IA.</div>
-    <section id="chat" aria-live="polite">
-      <div class="msg bot">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div>
-    </section>
-    <form id="form">
-      <textarea id="message" placeholder="Escreva livremente..." required></textarea>
-      <button id="send" type="submit">Enviar</button>
-    </form>
-  </main>
-  <script>
-    const form = document.querySelector('#form');
-    const input = document.querySelector('#message');
-    const chat = document.querySelector('#chat');
-    const send = document.querySelector('#send');
+<div class="bg"></div>
+<div class="blob b1"></div>
+<div class="blob b2"></div>
+<div class="blob b3"></div>
 
-    async function copiarTexto(texto, botao) {
-      try {
-        if (navigator.clipboard && window.isSecureContext) {
-          await navigator.clipboard.writeText(texto);
-        } else {
-          const ta = document.createElement('textarea');
-          ta.value = texto;
-          ta.style.position = 'fixed';
-          ta.style.opacity = '0';
-          document.body.appendChild(ta);
-          ta.select();
-          document.execCommand('copy');
-          document.body.removeChild(ta);
-        }
-        const original = botao.textContent;
-        botao.textContent = 'Copiado!';
-        setTimeout(() => { botao.textContent = original; }, 1800);
-      } catch (e) {
-        botao.textContent = 'Falhou';
-        setTimeout(() => { botao.textContent = 'Copiar script'; }, 1800);
-      }
-    }
+<div class="app">
+  <header>
+    <div class="logo">N</div>
+    <div class="title">
+      <h1>NicolasGPT</h1>
+      <p>Conectado ao OpenRouter · criação livre de scripts Roblox</p>
+    </div>
+  </header>
 
-    function criarBlocoCodigo(codigo) {
-      const wrapper = document.createElement('div');
-      wrapper.className = 'bloco-codigo';
+  <div class="chat" id="chat">
+    <div class="msg bot">
+      <div class="bubble">
+        e aí! fala o que você quer criar ou ajustar no script. pode mandar texto ou anexar uma foto (script quebrado, erro, print do painel) que eu analiso e resolvo.
+      </div>
+    </div>
+  </div>
 
-      const botao = document.createElement('button');
-      botao.type = 'button';
-      botao.className = 'btn-copiar';
-      botao.textContent = 'Copiar script';
-      botao.addEventListener('click', () => copiarTexto(codigo, botao));
+  <div class="input-area">
+    <div class="attach-preview" id="attachPreview">
+      <img id="attachImg" src="" alt="">
+      <span id="attachName">foto.png</span>
+      <button id="attachRemove" title="Remover">✕</button>
+    </div>
 
-      const pre = document.createElement('pre');
-      const code = document.createElement('code');
-      code.textContent = codigo;
-      pre.appendChild(code);
+    <div class="input-row">
+      <button class="plus-btn" id="plusBtn" title="Anexar foto da galeria">+</button>
+      <textarea id="prompt" rows="1" placeholder="Escreva livremente..."></textarea>
+      <button id="send">➤</button>
+    </div>
+    <div class="hint">Enter envia · Shift+Enter quebra linha</div>
+  </div>
+</div>
 
-      wrapper.appendChild(botao);
-      wrapper.appendChild(pre);
-      return wrapper;
-    }
+<input type="file" id="fileInput" accept="image/*" style="display:none">
 
-    function renderizarResposta(container, texto) {
-      container.innerHTML = '';
-      const partes = texto.split(/```(?:[a-zA-Z0-9_+-]*)\n?([\s\S]*?)```/g);
-      partes.forEach((parte, index) => {
-        if (index % 2 === 0) {
-          const limpo = parte.replace(/^\n+|\n+$/g, '');
-          if (limpo) {
-            const p = document.createElement('p');
-            p.textContent = limpo;
-            container.appendChild(p);
-          }
-        } else {
-          const codigo = parte.replace(/^\n+|\n+$/g, '');
-          if (codigo) container.appendChild(criarBlocoCodigo(codigo));
-        }
+<div class="gallery-modal" id="galleryModal">
+  <div class="gallery-box">
+    <div class="gallery-header">
+      <h3>Escolher da galeria</h3>
+      <button class="gallery-close" id="galleryClose">✕</button>
+    </div>
+    <div class="gallery-grid" id="galleryGrid">
+      <div class="gallery-empty">carregando fotos da galeria...</div>
+    </div>
+    <div class="gallery-footer">
+      <button id="galleryPickFile">Escolher arquivo do celular</button>
+      <span>ou toque em uma foto acima</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const chat = document.getElementById('chat');
+const promptEl = document.getElementById('prompt');
+const sendBtn = document.getElementById('send');
+const plusBtn = document.getElementById('plusBtn');
+const fileInput = document.getElementById('fileInput');
+const attachPreview = document.getElementById('attachPreview');
+const attachImg = document.getElementById('attachImg');
+const attachName = document.getElementById('attachName');
+const attachRemove = document.getElementById('attachRemove');
+const galleryModal = document.getElementById('galleryModal');
+const galleryGrid = document.getElementById('galleryGrid');
+const galleryClose = document.getElementById('galleryClose');
+const galleryPickFile = document.getElementById('galleryPickFile');
+
+let imagemAnexada = null; // { base64, mime, name, dataUrl }
+
+// ============================================================
+// BOTÃO +
+// ============================================================
+plusBtn.onclick = async function() {
+  galleryModal.classList.add('show');
+  galleryGrid.innerHTML = '<div class="gallery-empty">carregando fotos da galeria...</div>';
+
+  // Tenta usar a API de fotos nativa do Android via input file direto
+  // A galeria nativa aparece melhor com input type=file; o modal dá uma
+  // interface própria e permite também puxar do storage.
+  if (window.showOpenFilePicker) {
+    try {
+      const [handle] = await window.showOpenFilePicker({
+        types: [{ description: 'Imagens', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp'] } }],
+        multiple: false
       });
-    }
-
-    function addMessage(kind, text) {
-      const div = document.createElement('div');
-      div.className = 'msg ' + kind;
-      div.textContent = text;
-      chat.appendChild(div);
-      div.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      return div;
-    }
-
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const message = input.value.trim();
-      if (!message || send.disabled) return;
-      input.value = '';
-      addMessage('user', message);
-      const loading = addMessage('bot', 'Pensando...');
-      send.disabled = true;
-      try {
-        const response = await fetch('/api/chat', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ message })
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.error || 'Erro no servidor');
-        renderizarResposta(loading, data.reply);
-        loading.scrollIntoView({ behavior: 'smooth', block: 'end' });
-      } catch (error) {
-        loading.textContent = 'Erro: ' + error.message;
-      } finally {
-        send.disabled = false;
-        input.focus();
+      const file = await handle.getFile();
+      if (file) {
+        await carregarArquivo(file);
+        galleryModal.classList.remove('show');
+        return;
       }
+    } catch (e) {
+      // usuário cancelou ou não suportado; segue pro fileInput
+    }
+  }
+  // Fallback: abre o seletor nativo de imagem (que abre a galeria no mobile)
+  setTimeout(function() {
+    if (!galleryModal.classList.contains('show')) return;
+    // Mostra um grid com botão pra abrir o picker nativo
+    renderGaleriaVazia();
+  }, 200);
+};
+
+function renderGaleriaVazia() {
+  galleryGrid.innerHTML = '';
+  const btn = document.createElement('button');
+  btn.className = 'gallery-item';
+  btn.style.gridColumn = '1 / -1';
+  btn.style.aspectRatio = 'auto';
+  btn.style.padding = '36px 20px';
+  btn.style.display = 'flex';
+  btn.style.flexDirection = 'column';
+  btn.style.alignItems = 'center';
+  btn.style.gap = '10px';
+  btn.style.background = 'rgba(123, 47, 247, 0.12)';
+  btn.style.border = '1px dashed rgba(123, 47, 247, 0.5)';
+  btn.style.borderRadius = '14px';
+  btn.style.color = '#c7a6ff';
+  btn.style.cursor = 'pointer';
+  btn.innerHTML = '<span style="font-size:32px">🖼️</span><span style="font-size:13.5px">Abrir galeria do celular</span><span style="font-size:11.5px;color:#7a7a98">PNG, JPG, GIF, WEBP</span>';
+  btn.onclick = function() {
+    fileInput.click();
+  };
+  galleryGrid.appendChild(btn);
+}
+
+galleryClose.onclick = function() { galleryModal.classList.remove('show'); };
+galleryModal.addEventListener('click', function(e) {
+  if (e.target === galleryModal) galleryModal.classList.remove('show');
+});
+
+galleryPickFile.onclick = function() {
+  fileInput.click();
+};
+
+fileInput.addEventListener('change', async function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  await carregarArquivo(file);
+  galleryModal.classList.remove('show');
+  fileInput.value = '';
+});
+
+async function carregarArquivo(file) {
+  if (!file.type.startsWith('image/')) {
+    alert('Escolhe uma imagem (PNG, JPG, GIF, WEBP).');
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    alert('Imagem muito grande. Máximo 8MB.');
+    return;
+  }
+
+  const reader = new FileReader();
+  reader.onload = function(ev) {
+    const dataUrl = ev.target.result;
+    imagemAnexada = {
+      base64: dataUrl.split(',')[1],
+      mime: file.type,
+      name: file.name,
+      dataUrl: dataUrl
+    };
+    attachImg.src = dataUrl;
+    attachName.textContent = file.name;
+    attachPreview.classList.add('show');
+    promptEl.focus();
+  };
+  reader.readAsDataURL(file);
+}
+
+attachRemove.onclick = function() {
+  imagemAnexada = null;
+  attachPreview.classList.remove('show');
+  attachImg.src = '';
+};
+
+// ============================================================
+// RENDER DE MARKDOWN SIMPLES
+// ============================================================
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderTexto(texto) {
+  // bloco de código ```lang ... ```
+  let html = escapeHtml(texto);
+  const blocos = [];
+  html = html.replace(/```(\w+)?\n?([\s\S]*?)```/g, function(m, lang, code) {
+    const idx = blocos.length;
+    blocos.push('<pre><code>' + code.trim() + '</code></pre>');
+    return '§§BLOCO' + idx + '§§';
+  });
+  // inline code `code`
+  html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  // negrito **texto**
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  // quebras de linha
+  html = html.replace(/\n/g, '<br>');
+  // devolve blocos
+  html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
+    return blocos[parseInt(idx)];
+  });
+  return html;
+}
+
+function addMsg(tipo, html) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + tipo;
+  div.innerHTML = html;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+// ============================================================
+// ENVIO
+// ============================================================
+async function enviar() {
+  const texto = promptEl.value.trim();
+  if (!texto && !imagemAnexada) return;
+
+  // monta a mensagem do usuário (texto + imagem se tiver)
+  let userHtml = '<div class="bubble">';
+  if (imagemAnexada) {
+    userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
+  }
+  if (texto) {
+    userHtml += escapeHtml(texto);
+  }
+  userHtml += '</div>';
+  addMsg('user', userHtml);
+
+  // salva payload antes de limpar
+  const payload = {
+    message: texto,
+    image: imagemAnexada ? { base64: imagemAnexada.base64, mime: imagemAnexada.mime } : null
+  };
+
+  promptEl.value = '';
+  promptEl.style.height = 'auto';
+  attachPreview.classList.remove('show');
+  attachImg.src = '';
+  imagemAnexada = null;
+
+  sendBtn.disabled = true;
+
+  // bolha do bot com "pensando"
+  const botDiv = addMsg('bot', '');
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  const linha = document.createElement('div');
+  linha.className = 'thinking-line';
+  linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando...</span>';
+  bubble.appendChild(linha);
+  botDiv.appendChild(bubble);
+  chat.scrollTop = chat.scrollHeight;
+
+  let segundos = 0;
+  const interval = setInterval(function() {
+    segundos++;
+    const el = linha.querySelector('#thinking-text');
+    if (el) el.textContent = 'Pensando (' + segundos + 's)...';
+  }, 1000);
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
     });
-  </script>
+
+    if (!resp.ok) {
+      let errTxt = 'erro ' + resp.status;
+      try {
+        const j = await resp.json();
+        if (j.error) errTxt = j.error;
+      } catch (e) {}
+      throw new Error(errTxt);
+    }
+
+    const data = await resp.json();
+    const reply = data.reply || '(sem resposta)';
+
+    clearInterval(interval);
+    linha.remove();
+
+    const content = document.createElement('div');
+    content.innerHTML = renderTexto(reply);
+    bubble.appendChild(content);
+
+    chat.scrollTop = chat.scrollHeight;
+  } catch (erro) {
+    clearInterval(interval);
+    linha.remove();
+    const p = document.createElement('div');
+    p.style.color = '#ff9a9a';
+    p.textContent = 'deu erro: ' + erro.message;
+    bubble.appendChild(p);
+  } finally {
+    sendBtn.disabled = false;
+    promptEl.focus();
+  }
+}
+
+promptEl.addEventListener('input', function() {
+  promptEl.style.height = 'auto';
+  promptEl.style.height = Math.min(promptEl.scrollHeight, 140) + 'px';
+});
+
+promptEl.addEventListener('keydown', function(e) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    enviar();
+  }
+});
+
+sendBtn.addEventListener('click', enviar);
+promptEl.focus();
+</script>
 </body>
 </html>
