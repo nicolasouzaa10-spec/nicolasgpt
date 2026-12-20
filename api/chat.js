@@ -75,6 +75,12 @@ function verificarToken(token) {
   } catch (e) { return null; }
 }
 
+function validarEmailGmail(email) {
+  const e = String(email || "").trim().toLowerCase();
+  if (!e) return false;
+  return /^[a-z0-9._%+-]+@gmail\.com$/.test(e);
+}
+
 function authMiddleware(req, res, next) {
   const h = req.headers.authorization || "";
   const token = h.startsWith("Bearer ") ? h.slice(7) : null;
@@ -112,6 +118,9 @@ app.post("/api/auth/register", (req, res) => {
   const { name, email, password } = req.body || {};
   if (!name || !email || !password) return res.status(400).json({ error: "preencha nome, email e senha" });
   const emailNorm = String(email).trim().toLowerCase();
+  if (!validarEmailGmail(emailNorm)) {
+    return res.status(400).json({ error: "use apenas um email @gmail.com para criar a conta" });
+  }
   if (password.length < 4) return res.status(400).json({ error: "senha precisa de pelo menos 4 caracteres" });
   if (users.some((u) => u.email === emailNorm)) return res.status(409).json({ error: "email já cadastrado" });
 
