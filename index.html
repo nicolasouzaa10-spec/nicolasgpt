@@ -49,14 +49,17 @@
   .attach-preview img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); }
   .attach-preview span { font-size: 12px; color: #9fb6e8; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attach-preview button { background: rgba(255,80,80,0.18); border: 1px solid rgba(255,80,80,0.4); color: #ff8a8a; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 13px; }
-  .input-row { display: flex; gap: 10px; align-items: flex-end; }
+  .input-row { display: flex; gap: 8px; align-items: flex-end; }
   .composer { flex: 1; position: relative; background: #111420; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; display: flex; align-items: flex-end; padding: 6px 8px 6px 6px; transition: border-color .2s; }
   .composer:focus-within { border-color: rgba(110,168,255,0.5); }
   .plus-btn { width: 36px; height: 36px; border-radius: 12px; border: none; background: rgba(110,168,255,0.14); color: #8bb8ff; font-size: 22px; font-weight: 400; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; transition: .2s; line-height: 1; }
   .plus-btn:hover { background: rgba(110,168,255,0.26); }
   #prompt { flex: 1; background: transparent; border: none; outline: none; color: #eef1f7; font-size: 15px; font-family: inherit; resize: none; max-height: 120px; line-height: 1.45; padding: 9px 6px; }
   #prompt::placeholder { color: #5e667a; }
-  #send { height: 50px; padding: 0 22px; border-radius: 16px; border: none; background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: .2s; flex-shrink: 0; align-self: flex-end; box-shadow: 0 4px 18px rgba(86,130,255,0.3); }
+  .search-toggle { height: 50px; padding: 0 12px; border-radius: 14px; border: 1px solid rgba(255,255,255,0.1); background: #111420; color: #8c94ab; font-size: 12.5px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; flex-shrink: 0; transition: .2s; }
+  .search-toggle:hover { border-color: rgba(110,168,255,0.45); color: #bfd3ff; }
+  .search-toggle.active { background: rgba(74,222,128,0.16); border-color: rgba(74,222,128,0.6); color: #86efac; box-shadow: 0 0 0 1px rgba(74,222,128,0.2); }
+  #send { height: 50px; padding: 0 18px; border-radius: 16px; border: none; background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: .2s; flex-shrink: 0; align-self: flex-end; box-shadow: 0 4px 18px rgba(86,130,255,0.3); }
   #send:hover { filter: brightness(1.08); }
   #send:disabled { opacity: 0.45; cursor: not-allowed; filter: none; box-shadow: none; }
   .gallery-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; display: none; align-items: flex-end; justify-content: center; padding: 16px; backdrop-filter: blur(6px); }
@@ -72,6 +75,12 @@
   .gallery-footer button { background: rgba(110,168,255,0.16); border: 1px solid rgba(110,168,255,0.4); color: #8bb8ff; padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
   .gallery-footer span { font-size: 12px; color: #6a7288; }
   .download-img-btn { display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 10px; background: rgba(110,168,255,0.18); border: 1px solid rgba(110,168,255,0.45); color: #8bb8ff; font-size: 13px; font-weight: 600; text-decoration: none; }
+
+  /* Fontes da pesquisa */
+  .sources-box { margin-top: 10px; padding: 10px 12px; background: rgba(110,168,255,0.08); border: 1px solid rgba(110,168,255,0.25); border-radius: 10px; font-size: 12.5px; white-space: normal; }
+  .sources-box strong { display: block; color: #8bb8ff; margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
+  .sources-box a { display: block; color: #9fe2ff; text-decoration: none; margin: 4px 0; line-height: 1.4; word-break: break-word; }
+  .sources-box a:hover { text-decoration: underline; }
 
   /* Gaveta de histórico */
   .history-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 120; display: none; backdrop-filter: blur(4px); }
@@ -146,6 +155,9 @@
         <button class="plus-btn" id="plusBtn" title="Anexar foto da galeria">+</button>
         <textarea id="prompt" rows="1" placeholder="Escreva livremente..."></textarea>
       </div>
+      <button class="search-toggle" id="searchToggle" title="Ativar/desativar pesquisa na internet">
+        <span>🌐</span><span>Pesquisar</span>
+      </button>
       <button id="send">Enviar</button>
     </div>
   </div>
@@ -225,9 +237,23 @@ const memoryClose = document.getElementById('memoryClose');
 const memoryBody = document.getElementById('memoryBody');
 const memoryInput = document.getElementById('memoryInput');
 const memoryAddBtn = document.getElementById('memoryAddBtn');
+const searchToggle = document.getElementById('searchToggle');
 
 let imagemAnexada = null;
 let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica';
+let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
+
+function aplicarEstadoPesquisa() {
+  searchToggle.classList.toggle('active', pesquisaAtiva);
+  searchToggle.title = pesquisaAtiva ? 'Pesquisa ligada (clique para desligar)' : 'Pesquisa desligada (clique para ligar)';
+}
+aplicarEstadoPesquisa();
+
+searchToggle.onclick = function() {
+  pesquisaAtiva = !pesquisaAtiva;
+  localStorage.setItem('nicolasgpt_search', pesquisaAtiva ? '1' : '0');
+  aplicarEstadoPesquisa();
+};
 
 // ===== Memória Inteligente =====
 const MEMORY_KEY = 'nicolasgpt_memories_v1';
@@ -300,7 +326,6 @@ memoryInput.addEventListener('keydown', function(e) {
   if (e.key === 'Enter') { e.preventDefault(); memoryAddBtn.click(); }
 });
 
-// Captura [MEMORIA: ...] no texto do modelo e limpa do visível
 function extrairMemoriasDoTexto(texto) {
   if (!texto) return { limpo: "", novas: [] };
   const regex = /\[MEMORIA:\s*([^\]]+)\]/gi;
@@ -367,6 +392,23 @@ function removerConversa(id) {
   }
   renderHistoryList();
 }
+function renderFontes(sources) {
+  if (!sources || !sources.length) return null;
+  const box = document.createElement('div');
+  box.className = 'sources-box';
+  const strong = document.createElement('strong');
+  strong.textContent = 'Fontes da pesquisa';
+  box.appendChild(strong);
+  sources.forEach(function(s) {
+    const a = document.createElement('a');
+    a.href = s.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.textContent = s.title || s.url;
+    box.appendChild(a);
+  });
+  return box;
+}
 function abrirConversa(id) {
   const conv = historico.find(function(c) { return c.id === id; });
   if (!conv) return;
@@ -397,6 +439,10 @@ function abrirConversa(id) {
         bubble.innerHTML = '<div class="content"></div>';
         const contentEl = bubble.querySelector('.content');
         aplicarRender(contentEl, m.text || '');
+        if (m.sources && m.sources.length) {
+          const fb = renderFontes(m.sources);
+          if (fb) contentEl.appendChild(fb);
+        }
       }
       div.appendChild(bubble);
       chat.appendChild(div);
@@ -694,7 +740,8 @@ async function enviar() {
     message: texto,
     image: imagemAnexada ? { base64: imagemAnexada.base64, mime: imagemAnexada.mime } : null,
     personality: personalidadeAtual,
-    memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean)
+    memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
+    search: pesquisaAtiva
   };
 
   promptEl.value = '';
@@ -729,6 +776,7 @@ async function enviar() {
   let recebeuAlgo = false;
   let ultimoHtmlRender = '';
   let imagemGerada = null;
+  let sourcesRecebidas = [];
 
   function entrarModoCoding() {
     if (modoCoding) return;
@@ -775,6 +823,17 @@ async function enviar() {
         if (data === '[DONE]') continue;
         try {
           const j = JSON.parse(data);
+          if (j.status) {
+            const el = linha.querySelector('#thinking-text');
+            if (el) el.textContent = j.status;
+          }
+          if (Array.isArray(j.sources)) {
+            sourcesRecebidas = j.sources;
+            const boxAnterior = contentEl.querySelector('.sources-box');
+            if (boxAnterior) boxAnterior.remove();
+            const fb = renderFontes(sourcesRecebidas);
+            if (fb) contentEl.appendChild(fb);
+          }
           if (j.delta) {
             if (!modoCoding && (j.delta.includes('```') || textoAcumulado.includes('```'))) entrarModoCoding();
             textoAcumulado += j.delta;
@@ -782,7 +841,9 @@ async function enviar() {
             const extraido = extrairMemoriasDoTexto(textoAcumulado);
             if (extraido.limpo !== ultimoHtmlRender) {
               ultimoHtmlRender = extraido.limpo;
+              const box = contentEl.querySelector('.sources-box');
               aplicarRender(contentEl, extraido.limpo);
+              if (box) contentEl.appendChild(box);
             }
             chat.scrollTop = chat.scrollHeight;
           }
@@ -817,13 +878,15 @@ async function enviar() {
     const textoLimpo = extraidoFinal.limpo;
 
     if (extraidoFinal.novas.length) {
-      let adicionou = false;
-      extraidoFinal.novas.forEach(function(m) { if (adicionarMemoria(m)) adicionou = true; });
-      if (adicionou) console.log("Memórias novas salvas.");
+      extraidoFinal.novas.forEach(function(m) { adicionarMemoria(m); });
     }
 
     if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
-    else aplicarRender(contentEl, textoLimpo);
+    else {
+      aplicarRender(contentEl, textoLimpo);
+      const fb = renderFontes(sourcesRecebidas);
+      if (fb) contentEl.appendChild(fb);
+    }
 
     const textoFinal = imagemGerada ? (textoLimpo || 'Imagem editada') : textoLimpo;
     if (textoFinal || imagemGerada) {
@@ -831,6 +894,7 @@ async function enviar() {
         role: 'bot',
         text: textoFinal,
         imageDataUrl: imagemGerada || null,
+        sources: sourcesRecebidas,
         ts: Date.now()
       });
       renderHistoryList();
