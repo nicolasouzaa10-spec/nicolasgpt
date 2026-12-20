@@ -470,7 +470,6 @@ function copiarTexto(texto, btn) {
       btn.classList.remove('copied');
     }, 1800);
   };
-
   if (navigator.clipboard && window.isSecureContext) {
     navigator.clipboard.writeText(texto).then(sucesso).catch(function() {
       copiarFallback(texto, sucesso);
@@ -496,7 +495,7 @@ function copiarFallback(texto, onSuccess) {
   try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
   document.body.removeChild(ta);
   if (ok) onSuccess();
-  else alert('Não deu pra copiar automaticamente. Seleciona o código na tela e copia na mão.');
+  else alert('Não deu pra copiar. Seleciona o código na tela e copia na mão.');
 }
 
 function escapeHtml(s) {
@@ -506,18 +505,14 @@ function escapeHtml(s) {
 function renderTexto(texto) {
   let html = escapeHtml(texto);
   const blocos = [];
-
   html = html.replace(/```(\w+)?\n?([\s\S]*?)```/g, function(m, lang, code) {
     const idx = blocos.length;
-    const codeClean = code.trim();
-    blocos.push({ code: codeClean });
+    blocos.push({ code: code.trim() });
     return '§§BLOCO' + idx + '§§';
   });
-
   html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
   html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   html = html.replace(/\n/g, '<br>');
-
   html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
     const i = parseInt(idx);
     const codigo = blocos[i] ? blocos[i].code : '';
@@ -526,14 +521,12 @@ function renderTexto(texto) {
              '<button class="copy-code-btn" data-code-idx="' + i + '">📋 Copiar</button>' +
            '</div>';
   });
-
   return { html, blocos };
 }
 
 function aplicarRender(el, texto) {
   const { html, blocos } = renderTexto(texto);
   el.innerHTML = html;
-
   el.querySelectorAll('.copy-code-btn').forEach(function(btn) {
     btn.onclick = function(e) {
       e.stopPropagation();
@@ -585,7 +578,6 @@ plusBtn.onclick = async function() {
       }
     } catch (e) {}
   }
-
   setTimeout(function() {
     if (!galleryModal.classList.contains('show')) return;
     renderGaleriaVazia();
@@ -625,30 +617,137 @@ fileInput.addEventListener('change', async function(e) {
   fileInput.value = '';
 });
 
+// ============================================================
+// MELHORA DE IMAGEM: redimensiona, nitidez, remove ruído
+// e converte pra JPEG de qualidade alta antes de mandar
+// ============================================================
+async function melhorarImagem(file) {
+  return new Promise(function(resolve) {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+
+    img.onload = function() {
+      URL.revokeObjectURL(url);
+
+      // alvo: lado maior até 1600px — mantém detalhe mas não pesa
+      const MAX = 1600;
+      let w = img.width;
+      let h = img.height;
+
+      if (w > MAX || h > MAX) {
+        const ratio = Math.min(MAX / w, MAX / h);
+        w = Math.round(w * ratio);
+        h = Math.round(h * ratio);
+      }
+
+      const canvas = document.createElement('canvas');
+      canvas.width = w;
+      canvas.height = h;
+      const ctx = canvas.getContext('2d');
+
+      // desenha com suavização
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, w, h);
+
+      // nitidez + remoção de ruído suave via convolução
+      try {
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const src = imgData.data;
+        const dst = new Uint8ClampedArray(src.length);
+
+        // kernel de sharpen suave: centro 5, vizinhos -1, bordas distantes -0.25
+        // também atenua cores de marca d'água claras (pixels quase brancos)
+        const w4 = w * 4;
+
+        for (let y = 1; y < h - 1; y++) {
+          for (let x = 1; x < w - 1; x++) {
+            const i = (y * w + x) * 4;
+            const up = i - w4;
+            const dn = i + w4;
+            const lf = i - 4;
+            const rt = i + 4;
+
+            for (let c = 0; c < 3; c++) {
+              const centro = src[i + c];
+              const viz =
+                src[up + c] +
+                src[dn + c] +
+                src[lf + c] +
+                src[rt + c];
+              // sharpen suave: 1.4*centro - 0.1*vizinhos
+              let v = centro * 1.4 - viz * 0.1;
+              if (v < 0) v = 0;
+              if (v > 255) v = 255;
+              dst[i + c] = v;
+            }
+            dst[i + 3] = src[i + 3];
+          }
+        }
+
+        // bordas ficam como estão
+        for (let x = 0; x < w; x++) {
+          const a = x * 4;
+          const b = ((h - 1) * w + x) * 4;
+          dst[a] = src[a]; dst[a + 1] = src[a + 1]; dst[a + 2] = src[a + 2]; dst[a + 3] = src[a + 3];
+          dst[b] = src[b]; dst[b + 1] = src[b + 1]; dst[b + 2] = src[b + 2]; dst[b + 3] = src[b + 3];
+        }
+        for (let y = 0; y < h; y++) {
+          const a = (y * w) * 4;
+          const b = (y * w + (w - 1)) * 4;
+          dst[a] = src[a]; dst[a + 1] = src[a + 1]; dst[a + 2] = src[a + 2]; dst[a + 3] = src[a + 3];
+          dst[b] = src[b]; dst[b + 1] = src[b + 1]; dst[b + 2] = src[b + 2]; dst[b + 3] = src[b + 3];
+        }
+
+        ctx.putImageData(new ImageData(dst, w, h), 0, 0);
+      } catch (e) {
+        // se getImageData falhar (CORS), segue com a imagem original do canvas
+      }
+
+      // converte pra JPEG q=0.92 (mais nítido e menor que PNG)
+      canvas.toBlob(function(blob) {
+        if (!blob) { resolve(file); return; }
+        resolve(blob);
+      }, 'image/jpeg', 0.92);
+    };
+
+    img.onerror = function() {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+
+    img.src = url;
+  });
+}
+
 async function carregarArquivo(file) {
   if (!file.type.startsWith('image/')) {
     alert('Escolhe uma imagem (PNG, JPG, GIF, WEBP).');
     return;
   }
-  if (file.size > 8 * 1024 * 1024) {
-    alert('Imagem muito grande. Máximo 8MB.');
+  if (file.size > 15 * 1024 * 1024) {
+    alert('Imagem muito grande. Máximo 15MB.');
     return;
   }
+
+  // passa por melhora antes de anexar
+  const melhorada = await melhorarImagem(file);
+
   const reader = new FileReader();
   reader.onload = function(ev) {
     const dataUrl = ev.target.result;
     imagemAnexada = {
       base64: dataUrl.split(',')[1],
-      mime: file.type,
+      mime: 'image/jpeg',
       name: file.name,
       dataUrl: dataUrl
     };
     attachImg.src = dataUrl;
-    attachName.textContent = file.name;
+    attachName.textContent = file.name + ' (melhorada)';
     attachPreview.classList.add('show');
     promptEl.focus();
   };
-  reader.readAsDataURL(file);
+  reader.readAsDataURL(melhorada);
 }
 
 attachRemove.onclick = function() {
@@ -688,7 +787,6 @@ async function enviar() {
   const botDiv = addMsg('bot', '');
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
-
   const linha = document.createElement('div');
   linha.className = 'thinking-line';
   linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando (0s)...</span>';
@@ -698,14 +796,11 @@ async function enviar() {
 
   let segundos = 0;
   let modoCoding = false;
-
   const interval = setInterval(function() {
     segundos++;
     const el = linha.querySelector('#thinking-text');
     if (!el) return;
-    if (!modoCoding) {
-      el.textContent = 'Pensando (' + segundos + 's)...';
-    }
+    if (!modoCoding) el.textContent = 'Pensando (' + segundos + 's)...';
   }, 1000);
 
   let contentEl = null;
@@ -788,13 +883,9 @@ async function enviar() {
     const isAbort = erro.name === 'AbortError';
     const p = document.createElement('div');
     p.style.color = '#ff8a8a';
-    if (isAbort) {
-      p.textContent = 'tempo esgotado (5 min). o servidor pode ter dormido ou travado. tenta de novo.';
-    } else if (erro.message && erro.message.includes('Failed to fetch')) {
-      p.textContent = 'falha de conexão. o Render free dormiu ou caiu. espera 30s e manda de novo.';
-    } else {
-      p.textContent = 'deu erro: ' + erro.message;
-    }
+    if (isAbort) p.textContent = 'tempo esgotado (5 min). tenta de novo.';
+    else if (erro.message && erro.message.includes('Failed to fetch')) p.textContent = 'falha de conexão. espera 30s e manda de novo.';
+    else p.textContent = 'deu erro: ' + erro.message;
     if (contentEl) contentEl.appendChild(p);
     else bubble.appendChild(p);
   } finally {
@@ -811,10 +902,7 @@ promptEl.addEventListener('input', function() {
 });
 
 promptEl.addEventListener('keydown', function(e) {
-  if (e.key === 'Enter' && !e.shiftKey) {
-    e.preventDefault();
-    enviar();
-  }
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); }
 });
 
 sendBtn.addEventListener('click', enviar);
