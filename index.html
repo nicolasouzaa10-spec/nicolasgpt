@@ -147,6 +147,26 @@
   .slide-dot { width: 6px; height: 6px; border-radius: 50%; background: rgba(255,255,255,0.18); }
   .slide-dot.on { background: #6ea8ff; }
 
+  .api-card { margin-top: 10px; border: 1px solid rgba(74,222,128,0.45); border-radius: 14px; overflow: hidden; background: #080a10; max-width: 100%; }
+  .api-head { padding: 12px 14px; background: radial-gradient(circle at 20% 20%, #12241c 0%, #0b120f 70%); border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .api-title { font-size: 15px; font-weight: 800; color: #86efac; margin-bottom: 4px; }
+  .api-desc { font-size: 12px; color: #8fb4a8; line-height: 1.4; }
+  .api-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .api-pill { font-size: 10.5px; padding: 3px 8px; border-radius: 999px; background: rgba(74,222,128,0.12); border: 1px solid rgba(74,222,128,0.35); color: #86efac; }
+  .api-list { padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
+  .api-ep { background: #0f1520; border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 9px 10px; }
+  .api-ep-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .api-method { font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 6px; color: #0b0f17; }
+  .api-method.GET { background: #38bdf8; }
+  .api-method.POST { background: #86efac; }
+  .api-method.PUT, .api-method.PATCH { background: #facc15; }
+  .api-method.DELETE { background: #fca5a5; }
+  .api-path { font-family: 'Cascadia Code', Consolas, monospace; font-size: 12px; color: #cfe3ff; word-break: break-all; }
+  .api-ep-desc { font-size: 11.5px; color: #8c94ab; margin-top: 4px; line-height: 1.4; }
+  .api-actions { display: flex; gap: 8px; padding: 8px 12px; border-top: 1px solid rgba(255,255,255,0.07); background: #0d1018; }
+  .api-btn { flex: 1; background: rgba(74,222,128,0.16); border: 1px solid rgba(74,222,128,0.45); color: #86efac; border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
+  .api-btn:hover { background: rgba(74,222,128,0.3); }
+
   .topic-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #6ea8ff; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
   .topic-divider::before, .topic-divider::after { content: ""; flex: 1; height: 1px; background: rgba(110,168,255,0.25); }
 
@@ -903,6 +923,90 @@ function montarPlayerApresentacao(apres) {
   return card;
 }
 
+function montarPlayerApi(apiSpec) {
+  const card = document.createElement('div');
+  card.className = 'api-card';
+
+  const head = document.createElement('div');
+  head.className = 'api-head';
+  const t = document.createElement('div');
+  t.className = 'api-title';
+  t.textContent = apiSpec.titulo || 'API gerada';
+  head.appendChild(t);
+  if (apiSpec.descricao) {
+    const d = document.createElement('div');
+    d.className = 'api-desc';
+    d.textContent = apiSpec.descricao;
+    head.appendChild(d);
+  }
+  const meta = document.createElement('div');
+  meta.className = 'api-meta';
+  if (apiSpec.baseUrl) {
+    const p = document.createElement('span');
+    p.className = 'api-pill';
+    p.textContent = apiSpec.baseUrl;
+    meta.appendChild(p);
+  }
+  const auth = document.createElement('span');
+  auth.className = 'api-pill';
+  auth.textContent = 'Auth: ' + (apiSpec.autenticacao || 'nenhuma');
+  meta.appendChild(auth);
+  const count = document.createElement('span');
+  count.className = 'api-pill';
+  count.textContent = (apiSpec.endpoints || []).length + ' endpoints';
+  meta.appendChild(count);
+  head.appendChild(meta);
+  card.appendChild(head);
+
+  const list = document.createElement('div');
+  list.className = 'api-list';
+  (apiSpec.endpoints || []).forEach(function(ep) {
+    const box = document.createElement('div');
+    box.className = 'api-ep';
+    const line = document.createElement('div');
+    line.className = 'api-ep-head';
+    const m = document.createElement('span');
+    m.className = 'api-method ' + String(ep.metodo || 'GET').toUpperCase();
+    m.textContent = String(ep.metodo || 'GET').toUpperCase();
+    line.appendChild(m);
+    const path = document.createElement('span');
+    path.className = 'api-path';
+    path.textContent = ep.caminho || '/';
+    line.appendChild(path);
+    box.appendChild(line);
+    if (ep.descricao || ep.titulo) {
+      const desc = document.createElement('div');
+      desc.className = 'api-ep-desc';
+      desc.textContent = ep.descricao || ep.titulo;
+      box.appendChild(desc);
+    }
+    list.appendChild(box);
+  });
+  card.appendChild(list);
+
+  const actions = document.createElement('div');
+  actions.className = 'api-actions';
+  const btnSpec = document.createElement('button');
+  btnSpec.className = 'api-btn';
+  btnSpec.textContent = '📋 Copiar JSON da API';
+  btnSpec.onclick = function() {
+    const texto = JSON.stringify(apiSpec, null, 2);
+    copiarTexto(texto, btnSpec);
+  };
+  const btnOpenapi = document.createElement('button');
+  btnOpenapi.className = 'api-btn';
+  btnOpenapi.textContent = '⚙ Copiar OpenAPI 3.0';
+  btnOpenapi.onclick = function() {
+    const texto = JSON.stringify(apiSpec.openapi || {}, null, 2);
+    copiarTexto(texto, btnOpenapi);
+  };
+  actions.appendChild(btnSpec);
+  actions.appendChild(btnOpenapi);
+  card.appendChild(actions);
+
+  return card;
+}
+
 let blobsParaRevogar = [];
 function abrirPreviaSite(htmlCode) {
   const html = (htmlCode && (htmlCode.trim().startsWith("<!DOCTYPE") || /^\s*<html/i.test(htmlCode)))
@@ -1223,6 +1327,7 @@ function recriarMensagemBot(m) {
   }
   if (m.videoData) contentEl.appendChild(montarPlayerVideo(m.videoData));
   if (m.presentationData) contentEl.appendChild(montarPlayerApresentacao(m.presentationData));
+  if (m.apiData) contentEl.appendChild(montarPlayerApi(m.apiData));
   if (m.sources && m.sources.length) {
     const fb = renderFontes(m.sources);
     if (fb) contentEl.appendChild(fb);
@@ -1541,6 +1646,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
   let imagemGerada = null;
   let videoGerado = null;
   let apresentacaoGerada = null;
+  let apiGerada = null;
   let sourcesRecebidas = [];
   let topicChanged = false;
   let raciocinioDetectado = false;
@@ -1696,6 +1802,12 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
             contentEl.appendChild(montarPlayerApresentacao(apresentacaoGerada));
             chat.scrollTop = chat.scrollHeight;
           }
+          if (j.apiSpec) {
+            recebeuAlgo = true;
+            apiGerada = j.apiSpec;
+            contentEl.appendChild(montarPlayerApi(apiGerada));
+            chat.scrollTop = chat.scrollHeight;
+          }
           if (j.error) {
             contentEl.innerHTML = '<span style="color:#ff8a8a">deu erro: ' + escapeHtml(j.error) + '</span>';
           }
@@ -1734,6 +1846,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
       }
       if (videoGerado) contentEl.appendChild(montarPlayerVideo(videoGerado));
       if (apresentacaoGerada) contentEl.appendChild(montarPlayerApresentacao(apresentacaoGerada));
+      if (apiGerada) contentEl.appendChild(montarPlayerApi(apiGerada));
       const fb = renderFontes(sourcesRecebidas);
       if (fb) contentEl.appendChild(fb);
       const htmlMatch = textoLimpo.match(/```html\s*\n([\s\S]*?)```/i);
@@ -1752,8 +1865,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
       }
     }
 
-    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : (apresentacaoGerada ? (textoLimpo || 'Apresentação gerada') : textoLimpo));
-    if (textoFinal || imagemGerada || videoGerado || apresentacaoGerada) {
+    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : (apresentacaoGerada ? (textoLimpo || 'Apresentação gerada') : (apiGerada ? (textoLimpo || 'API gerada') : textoLimpo)));
+    if (textoFinal || imagemGerada || videoGerado || apresentacaoGerada || apiGerada) {
       salvarMensagemNaConversa(conv, {
         role: 'bot',
         text: textoFinal,
@@ -1761,6 +1874,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         imageDataUrl: imagemGerada || null,
         videoData: videoGerado || null,
         presentationData: apresentacaoGerada || null,
+        apiData: apiGerada || null,
         sources: sourcesRecebidas,
         topicBreak: topicChanged,
         ts: Date.now()
@@ -1782,7 +1896,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         note.textContent = '⏹ geração interrompida';
         contentEl.appendChild(note);
       }
-      if (conv && (textoParcial || imagemGerada || videoGerado || apresentacaoGerada)) {
+      if (conv && (textoParcial || imagemGerada || videoGerado || apresentacaoGerada || apiGerada)) {
         salvarMensagemNaConversa(conv, {
           role: 'bot',
           text: textoParcial || '...',
@@ -1790,6 +1904,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
           imageDataUrl: imagemGerada || null,
           videoData: videoGerado || null,
           presentationData: apresentacaoGerada || null,
+          apiData: apiGerada || null,
           sources: sourcesRecebidas,
           topicBreak: topicChanged,
           interrupted: true,
