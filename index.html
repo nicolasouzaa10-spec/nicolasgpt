@@ -16,11 +16,14 @@
   .status-dot.on { background: #4ade80; box-shadow: 0 0 10px rgba(74,222,128,0.6); }
   .icon-btn { background: #111420; border: 1px solid rgba(255,255,255,0.09); color: #9fb6e8; width: 36px; height: 36px; border-radius: 10px; cursor: pointer; display: grid; place-items: center; font-size: 16px; transition: .2s; }
   .icon-btn:hover { border-color: rgba(110,168,255,0.5); color: #cfe3ff; }
-  .persona-bar { padding: 0 18px 8px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+  .persona-bar { padding: 0 18px 8px; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; align-items: center; }
   .persona-bar::-webkit-scrollbar { display: none; }
   .persona-btn { background: #111420; border: 1px solid rgba(255,255,255,0.09); color: #8c94ab; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: .2s; }
   .persona-btn:hover { border-color: rgba(110,168,255,0.45); color: #bfd3ff; }
   .persona-btn.active { background: rgba(110,168,255,0.18); border-color: rgba(110,168,255,0.65); color: #9fc6ff; box-shadow: 0 0 0 1px rgba(110,168,255,0.25); }
+  .model-select-wrap { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+  .model-select { background: #111420; border: 1px solid rgba(110,168,255,0.35); color: #9fc6ff; padding: 6px 26px 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; cursor: pointer; appearance: none; -webkit-appearance: none; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path fill='%239fc6ff' d='M0 0l5 6 5-6z'/></svg>"); background-repeat: no-repeat; background-position: right 8px center; max-width: 180px; }
+  .model-select:focus { outline: none; border-color: rgba(110,168,255,0.7); }
   .chat { flex: 1; overflow-y: auto; padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
   .chat::-webkit-scrollbar { width: 4px; }
   .chat::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
@@ -132,7 +135,6 @@
 
   .topic-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #6ea8ff; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
   .topic-divider::before, .topic-divider::after { content: ""; flex: 1; height: 1px; background: rgba(110,168,255,0.25); }
-
   .stopped-note { color: #fca5a5; font-size: 12.5px; font-style: italic; margin-top: 6px; display: inline-block; }
 
   .history-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.65); z-index: 120; display: none; backdrop-filter: blur(4px); }
@@ -210,6 +212,9 @@
     <button class="persona-btn" data-persona="engraçada">Engraçada</button>
     <button class="persona-btn active" data-persona="tecnica">Técnica</button>
     <button class="persona-btn" data-persona="adolescente">Adolescente</button>
+    <div class="model-select-wrap">
+      <select class="model-select" id="modelSelect" title="Escolher modelo de IA"></select>
+    </div>
   </div>
 
   <div class="chat" id="chat">
@@ -353,17 +358,51 @@ const accountClose = document.getElementById('accountClose');
 const accountTabs = document.getElementById('accountTabs');
 const accountBody = document.getElementById('accountBody');
 const accountTitle = document.getElementById('accountTitle');
+const modelSelect = document.getElementById('modelSelect');
 
 let imagemAnexada = null;
 let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica';
 let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
+let modeloAtual = localStorage.getItem('nicolasgpt_model') || '';
 let enviando = false;
 let abortControllerAtual = null;
+let modelosDisponiveis = [];
 
 const TOKEN_KEY = 'nicolasgpt_token';
 let tokenAtual = localStorage.getItem(TOKEN_KEY) || null;
 let usuarioAtual = null;
 let contaTabAtiva = 'login';
+
+async function carregarModelos() {
+  try {
+    const r = await fetch('/api/models');
+    if (!r.ok) return;
+    const data = await r.json();
+    modelosDisponiveis = data.models || [];
+    modelSelect.innerHTML = '';
+    const optAuto = document.createElement('option');
+    optAuto.value = '';
+    optAuto.textContent = 'Auto (' + (data.default || 'padrão') + ')';
+    modelSelect.appendChild(optAuto);
+    modelosDisponiveis.forEach(function(m) {
+      const opt = document.createElement('option');
+      opt.value = m.id;
+      opt.textContent = m.label + (m.visao ? ' 🖼️' : '');
+      opt.title = m.descricao;
+      modelSelect.appendChild(opt);
+    });
+    if (modeloAtual && modelosDisponiveis.some(function(m) { return m.id === modeloAtual; })) {
+      modelSelect.value = modeloAtual;
+    } else {
+      modelSelect.value = '';
+      modeloAtual = '';
+    }
+  } catch (e) { console.error('erro carregar modelos:', e); }
+}
+modelSelect.addEventListener('change', function() {
+  modeloAtual = modelSelect.value;
+  localStorage.setItem('nicolasgpt_model', modeloAtual);
+});
 
 async function apiComAuth(url, options) {
   const opts = Object.assign({}, options || {});
@@ -1715,6 +1754,7 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   const payload = {
     message: novoTexto,
     image: null,
+    model: modeloAtual || undefined,
     personality: personalidadeAtual,
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
@@ -1734,7 +1774,6 @@ async function enviar() {
   const texto = promptEl.value.trim();
   if (!texto && !imagemAnexada) return;
 
-  // BLOQUEIO: precisa estar logado
   if (!tokenAtual) {
     addMsg('bot', '<div class="bubble"><span style="color:#ff9a9a">Você precisa entrar ou criar uma conta para usar o NicolasGPT.</span><div style="margin-top:10px"><button id="loginPromptBtn" class="new-chat-btn" style="display:inline-block;width:auto;padding:8px 16px">Entrar / Criar conta</button></div></div>');
     const btn = document.getElementById('loginPromptBtn');
@@ -1768,6 +1807,7 @@ async function enviar() {
   const payload = {
     message: texto,
     image: imagemAnexada ? { base64: imagemAnexada.base64, mime: imagemAnexada.mime } : null,
+    model: modeloAtual || undefined,
     personality: personalidadeAtual,
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
@@ -1821,6 +1861,7 @@ promptEl.addEventListener('keydown', function(e) {
   }
   renderHistoryList();
   renderMemorias();
+  await carregarModelos();
   await verificarSessao();
 })();
 
