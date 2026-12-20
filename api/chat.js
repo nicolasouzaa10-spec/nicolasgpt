@@ -71,7 +71,47 @@ Estilo de resposta: ADOLESCENTE / MEME.
 `,
 };
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo) {
+function detectarMudancaDeAssunto(historico, mensagemAtual) {
+  if (!Array.isArray(historico) || historico.length === 0) return false;
+  const atual = (mensagemAtual || "").toLowerCase();
+  if (atual.length < 8) return false;
+
+  const marcadoresExplicitos = [
+    "mudando de assunto", "outra coisa", "agora quero falar de", "deixa isso de lado",
+    "esquece isso", "novo tópico", "novo topico", "voltando a", "mudando pra",
+    "deixa pra lá", "outro assunto", "mudando o foco", "trocando de assunto",
+  ];
+  if (marcadoresExplicitos.some((m) => atual.includes(m))) return true;
+
+  const mensagensBot = historico.filter((m) => m.role === "bot").map((m) => (m.text || "").toLowerCase());
+  const mensagensUser = historico.filter((m) => m.role === "user").map((m) => (m.text || "").toLowerCase());
+  const universo = [...mensagensBot.slice(-3), ...mensagensUser.slice(-3)].join(" ");
+  if (!universo) return false;
+
+  const stopwords = new Set([
+    "de", "da", "do", "das", "dos", "para", "com", "sem", "por", "que", "uma", "um",
+    "e", "o", "a", "os", "as", "no", "na", "nos", "nas", "em", "se", "ao", "aos",
+    "como", "mas", "ou", "pra", "pro", "é", "ser", "ter", "meu", "minha", "seu",
+    "sua", "isso", "isto", "aquilo", "aqui", "ali", "lá", "já", "não", "sim",
+  ]);
+
+  const extrairTermos = (txt) => txt
+    .replace(/[^\wáéíóúâêôãõç\s]/gi, " ")
+    .split(/\s+/)
+    .filter((w) => w.length >= 4 && !stopwords.has(w));
+
+  const termosAtuais = new Set(extrairTermos(atual));
+  if (termosAtuais.size < 2) return false;
+
+  const termosAnteriores = new Set(extrairTermos(universo));
+  let interseccao = 0;
+  for (const t of termosAtuais) if (termosAnteriores.has(t)) interseccao++;
+
+  const similaridade = interseccao / termosAtuais.size;
+  return similaridade < 0.1;
+}
+
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior) {
   const base = `
 Você é o NicolasGPT.
 Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox, em análise/edição de imagens e em criação de sites completos.
@@ -94,6 +134,10 @@ Criação de sites:
 - O HTML precisa ser autocontido e funcional: começar com <!DOCTYPE html>, ter <head> com <meta charset="UTF-8"> e <meta name="viewport" content="width=device-width, initial-scale=1.0">, e fechar com </html>.
 - Pode usar CSS moderno, layout responsivo, animações, fontes do sistema, e JavaScript puro. Use imagens via URL pública ou SVG inline/emoji, nunca arquivos locais.
 - O front do NicolasGPT vai renderizar esse bloco num iframe e mostrar botão de abrir em nova aba e baixar. Se precisar de mais de um arquivo, explique em texto curto fora do bloco e entregue o principal em um bloco html.
+
+Contexto de conversa inteligente:
+- Preste atenção se o usuário está mudando de assunto. Se a mensagem atual não tem relação com o tema anterior, trate como um novo assunto: não continue o código/tema antigo sem o usuário pedir, responda diretamente à nova pergunta, sem ficar puxando referências antigas irrelevantes.
+- Se o usuário voltar a um assunto antigo, use o contexto se ele pedir ("volta no script de antes", "continua aquilo"), mas não misture assuntos automaticamente.
 
 Memória inteligente:
 - Abaixo vem uma lista de fatos e preferências que o usuário já compartilhou antes. Use isso para personalizar a resposta e evitar perguntar coisas óbvias de novo.
@@ -133,11 +177,26 @@ Memória inteligente:
     blocoSite = `\n\nModo Criador de Sites ATIVADO pelo usuário. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html, pronta para renderizar em iframe.`;
   }
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite;
+  let blocoMudanca = "";
+  if (mudouAssunto) {
+    blocoMudanca = `\n\nATENÇÃO: o usuário parece ter mudado de assunto agora em relação ao contexto anterior. Trate como tópico novo, responda ao pedido atual sem arrastar o tema antigo (a não ser que ele peça).`;
+    if (resumoAnterior) {
+      blocoMudanca += `\n(Resumo do tema anterior só para referência caso ele volte: ${resumoAnterior})`;
+    }
+  }
+
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite + blocoMudanca;
 }
 
-function montarConteudoUsuario(message, image) {
+function montarConteudoUsuario(message, image, historicoRecente) {
   const partes = [];
+  if (Array.isArray(historicoRecente) && historicoRecente.length) {
+    const ctx = historicoRecente
+      .slice(-6)
+      .map((m) => (m.role === "user" ? "Usuário: " : "NicolasGPT: ") + (m.text || ""))
+      .join("\n");
+    if (ctx) partes.push({ type: "text", text: "Histórico recente da conversa (pode ignorar se o assunto mudou):\n" + ctx + "\n\nMensagem atual:" });
+  }
   if (message && message.trim()) partes.push({ type: "text", text: message });
   if (image && image.base64 && image.mime) {
     const b64 = image.base64.length > 5000000 ? image.base64.slice(0, 5000000) : image.base64;
@@ -299,8 +358,16 @@ app.post("/api/chat", async (req, res) => {
     const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
     const usarPesquisa = Boolean(req.body?.search);
     const siteAtivo = Boolean(req.body?.sitegen);
+    const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
     if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
     if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
+
+    const mudouAssunto = detectarMudancaDeAssunto(historicoRecente, message);
+    let resumoAnterior = "";
+    if (mudouAssunto && historicoRecente.length) {
+      const ultimoUser = historicoRecente.filter((m) => m.role === "user").slice(-1)[0];
+      if (ultimoUser && ultimoUser.text) resumoAnterior = ultimoUser.text.slice(0, 120);
+    }
 
     let pesquisa = { ativa: false, resultados: [] };
     if (usarPesquisa && message) {
@@ -308,10 +375,10 @@ app.post("/api/chat", async (req, res) => {
       pesquisa = { ativa: true, resultados };
     }
 
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior);
     const messages = [
       { role: "system", content: systemPrompt },
-      { role: "user", content: montarConteudoUsuario(message, image) },
+      { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
     ];
 
     const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_VISAO];
@@ -326,6 +393,7 @@ app.post("/api/chat", async (req, res) => {
             model: modelo,
             personality: personalidade,
             sources: pesquisa.resultados,
+            topicChanged: mudouAssunto,
           });
         }
         ultimoErro = "resposta vazia";
@@ -349,6 +417,7 @@ app.post("/api/chat-stream", async (req, res) => {
   const usarPesquisa = Boolean(req.body?.search);
   const forcarImagem = Boolean(req.body?.imagegen);
   const forcarSite = Boolean(req.body?.sitegen);
+  const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
@@ -361,6 +430,11 @@ app.post("/api/chat-stream", async (req, res) => {
   const heartbeat = setInterval(() => {
     try { res.write(": ping\n\n"); } catch (_) {}
   }, 15000);
+
+  const mudouAssunto = detectarMudancaDeAssunto(historicoRecente, message);
+  if (mudouAssunto) {
+    res.write(`data: ${JSON.stringify({ topicChanged: true })}\n\n`);
+  }
 
   const vaiGerarImagem = !image && message && !forcarSite && (forcarImagem || detectarGeracaoImagem(message));
   if (vaiGerarImagem) {
@@ -416,10 +490,16 @@ app.post("/api/chat-stream", async (req, res) => {
   }
 
   const siteAtivo = forcarSite || detectarPedidoDeSite(message);
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo);
+  let resumoAnterior = "";
+  if (mudouAssunto && historicoRecente.length) {
+    const ultimoUser = historicoRecente.filter((m) => m.role === "user").slice(-1)[0];
+    if (ultimoUser && ultimoUser.text) resumoAnterior = ultimoUser.text.slice(0, 120);
+  }
+
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior);
   const messages = [
     { role: "system", content: systemPrompt },
-    { role: "user", content: montarConteudoUsuario(message, image) },
+    { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
   ];
   const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_VISAO];
 
