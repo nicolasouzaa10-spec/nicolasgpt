@@ -180,7 +180,7 @@ Memória inteligente:
 
   let blocoSite = "";
   if (siteAtivo) {
-    blocoSite = `\n\nModo Criador de Sites ATIVADO pelo usuário. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html, pronta para renderizar em iframe.`;
+    blocoSite = `\n\nModo Criador de Sites ATIVADO automaticamente pelo pedido do usuário. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html, pronta para renderizar em iframe.`;
   }
 
   let blocoVideo = "";
@@ -271,10 +271,11 @@ function detectarPedidoDeSite(message) {
   const m = message.toLowerCase();
   const chaves = [
     "criar site", "crie um site", "cria um site", "criar um site", "fazer um site", "faça um site",
-    "criar site", "gere um site", "gerar site", "gerar um site",
+    "criar site", "gere um site", "gerar site", "gerar um site", "cria site",
     "landing page", "página web", "pagina web", "página html", "pagina html",
     "site completo", "site responsivo", "portfólio", "portfolio", "loja virtual simples",
     "criar html", "crie um html", "página de vendas", "pagina de vendas",
+    "página para", "pagina para", "site para", "site de", "site do",
   ];
   return chaves.some((k) => m.includes(k));
 }
@@ -463,7 +464,6 @@ app.post("/api/chat", async (req, res) => {
     const personalidade = req.body?.personality || "tecnica";
     const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
     const usarPesquisa = Boolean(req.body?.search);
-    const siteAtivo = Boolean(req.body?.sitegen);
     const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
     if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
     if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
@@ -481,6 +481,7 @@ app.post("/api/chat", async (req, res) => {
       pesquisa = { ativa: true, resultados };
     }
 
+    const siteAtivo = detectarPedidoDeSite(message);
     const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, false);
     const messages = [
       { role: "system", content: systemPrompt },
@@ -522,7 +523,6 @@ app.post("/api/chat-stream", async (req, res) => {
   const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
   const usarPesquisa = Boolean(req.body?.search);
   const forcarImagem = Boolean(req.body?.imagegen);
-  const forcarSite = Boolean(req.body?.sitegen);
   const forcarVideo = Boolean(req.body?.videogen);
   const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
@@ -543,7 +543,8 @@ app.post("/api/chat-stream", async (req, res) => {
     res.write(`data: ${JSON.stringify({ topicChanged: true })}\n\n`);
   }
 
-  const vaiGerarVideo = !image && message && (forcarVideo || detectarPedidoDeVideo(message));
+  const siteAtivo = detectarPedidoDeSite(message);
+  const vaiGerarVideo = !siteAtivo && !image && message && (forcarVideo || detectarPedidoDeVideo(message));
   if (vaiGerarVideo) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Gerando cenas do vídeo..." })}\n\n`);
@@ -565,7 +566,7 @@ app.post("/api/chat-stream", async (req, res) => {
     }
   }
 
-  const vaiGerarThumb = !image && message && detectarGeracaoThumbnail(message);
+  const vaiGerarThumb = !siteAtivo && !image && message && detectarGeracaoThumbnail(message);
   if (vaiGerarThumb) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Criando thumbnail 16:9..." })}\n\n`);
@@ -590,7 +591,7 @@ app.post("/api/chat-stream", async (req, res) => {
     }
   }
 
-  const vaiGerarImagem = !image && message && !forcarSite && (forcarImagem || detectarGeracaoImagem(message));
+  const vaiGerarImagem = !siteAtivo && !image && message && (forcarImagem || detectarGeracaoImagem(message));
   if (vaiGerarImagem) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Gerando imagem..." })}\n\n`);
@@ -643,7 +644,6 @@ app.post("/api/chat-stream", async (req, res) => {
     }
   }
 
-  const siteAtivo = forcarSite || detectarPedidoDeSite(message);
   let resumoAnterior = "";
   if (mudouAssunto && historicoRecente.length) {
     const ultimoUser = historicoRecente.filter((m) => m.role === "user").slice(-1)[0];
