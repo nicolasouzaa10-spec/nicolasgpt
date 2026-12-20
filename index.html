@@ -77,6 +77,19 @@
   .gallery-footer span { font-size: 12px; color: #6a7288; }
   .download-img-btn { display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 10px; background: rgba(110,168,255,0.18); border: 1px solid rgba(110,168,255,0.45); color: #8bb8ff; font-size: 13px; font-weight: 600; text-decoration: none; }
 
+  /* Edição de mensagem */
+  .edit-btn { background: transparent; border: none; color: #6e7894; font-size: 12px; cursor: pointer; padding: 2px 4px; margin-top: 4px; display: inline-flex; align-items: center; gap: 4px; transition: color .2s; }
+  .edit-btn:hover { color: #9fc6ff; }
+  .user .bubble-wrap { display: flex; flex-direction: column; align-items: flex-end; }
+  .edit-meta { font-size: 10.5px; color: #6e7894; margin-top: 2px; text-align: right; }
+  .edit-box { display: flex; flex-direction: column; gap: 6px; width: 100%; min-width: 180px; }
+  .edit-box textarea { width: 100%; background: #0c0f18; border: 1px solid rgba(110,168,255,0.5); border-radius: 10px; padding: 8px 10px; color: #eef1f7; font: inherit; font-size: 14px; resize: vertical; min-height: 60px; outline: none; }
+  .edit-actions { display: flex; gap: 6px; justify-content: flex-end; }
+  .edit-actions button { background: rgba(110,168,255,0.18); border: 1px solid rgba(110,168,255,0.45); color: #9fc6ff; border-radius: 8px; padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer; }
+  .edit-actions button.save { background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; border: none; }
+  .edit-actions button.cancel { background: rgba(255,255,255,0.06); color: #9aa2b8; border: 1px solid rgba(255,255,255,0.14); }
+  .edit-limit-msg { color: #ff8a8a; font-size: 12px; font-weight: 600; margin-top: 4px; text-align: right; }
+
   .sources-box { margin-top: 10px; padding: 10px 12px; background: rgba(110,168,255,0.08); border: 1px solid rgba(110,168,255,0.25); border-radius: 10px; font-size: 12.5px; white-space: normal; }
   .sources-box strong { display: block; color: #8bb8ff; margin-bottom: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .5px; }
   .sources-box a { display: block; color: #9fe2ff; text-decoration: none; margin: 4px 0; line-height: 1.4; word-break: break-word; }
@@ -601,6 +614,139 @@ function renderFontes(sources) {
   });
   return box;
 }
+
+function criarBolhaUsuario(m, msgIndex) {
+  const div = document.createElement('div');
+  div.className = 'msg user';
+  const wrap = document.createElement('div');
+  wrap.className = 'bubble-wrap';
+
+  function renderizarVisual() {
+    wrap.innerHTML = '';
+    const bubble = document.createElement('div');
+    bubble.className = 'bubble';
+    if (m.imageDataUrl) {
+      const img = document.createElement('img');
+      img.className = 'msg-img';
+      img.src = m.imageDataUrl;
+      bubble.appendChild(img);
+    }
+    if (m.text) {
+      const span = document.createElement('span');
+      span.textContent = m.text;
+      bubble.appendChild(span);
+    }
+    wrap.appendChild(bubble);
+
+    const acoes = document.createElement('div');
+    acoes.style.display = 'flex';
+    acoes.style.alignItems = 'center';
+    acoes.style.gap = '8px';
+
+    const editCount = m.editCount || 0;
+
+    if (editCount > 0) {
+      const meta = document.createElement('span');
+      meta.className = 'edit-meta';
+      meta.textContent = 'editada ' + editCount + '/5';
+      acoes.appendChild(meta);
+    }
+
+    const btnEdit = document.createElement('button');
+    btnEdit.className = 'edit-btn';
+    btnEdit.textContent = '✎ Editar';
+    btnEdit.onclick = function() {
+      if ((m.editCount || 0) >= 5) {
+        const erro = document.createElement('div');
+        erro.className = 'edit-limit-msg';
+        erro.textContent = 'você já editou essa mensagem 5 vezes!';
+        wrap.querySelectorAll('.edit-limit-msg').forEach(function(el) { el.remove(); });
+        wrap.appendChild(erro);
+        return;
+      }
+      abrirEdicao();
+    };
+    acoes.appendChild(btnEdit);
+    wrap.appendChild(acoes);
+  }
+
+  function abrirEdicao() {
+    wrap.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'edit-box';
+    const ta = document.createElement('textarea');
+    ta.value = m.text || '';
+    box.appendChild(ta);
+
+    const actions = document.createElement('div');
+    actions.className = 'edit-actions';
+    const btnCancel = document.createElement('button');
+    btnCancel.className = 'cancel';
+    btnCancel.textContent = 'Cancelar';
+    btnCancel.onclick = renderizarVisual;
+
+    const btnSave = document.createElement('button');
+    btnSave.className = 'save';
+    btnSave.textContent = 'Salvar e reenviar';
+    btnSave.onclick = function() {
+      if ((m.editCount || 0) >= 5) {
+        renderizarVisual();
+        const erro = document.createElement('div');
+        erro.className = 'edit-limit-msg';
+        erro.textContent = 'você já editou essa mensagem 5 vezes!';
+        wrap.appendChild(erro);
+        return;
+      }
+      const novoTexto = ta.value.trim();
+      if (!novoTexto) return;
+      reenviarMensagemEditada(m, msgIndex, novoTexto);
+    };
+
+    actions.appendChild(btnCancel);
+    actions.appendChild(btnSave);
+    box.appendChild(actions);
+    wrap.appendChild(box);
+    ta.focus();
+  }
+
+  renderizarVisual();
+  div.appendChild(wrap);
+  return div;
+}
+
+function recriarMensagemBot(m) {
+  const div = document.createElement('div');
+  div.className = 'msg bot';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.innerHTML = '<div class="content"></div>';
+  const contentEl = bubble.querySelector('.content');
+  aplicarRender(contentEl, m.text || '');
+  if (m.imageDataUrl) {
+    const img = document.createElement('img');
+    img.src = m.imageDataUrl;
+    img.className = 'msg-img';
+    img.style.maxWidth = '100%';
+    img.style.borderRadius = '12px';
+    contentEl.appendChild(img);
+    const dl = document.createElement('a');
+    dl.href = m.imageDataUrl;
+    dl.download = 'nicolasgpt-imagem.jpg';
+    dl.textContent = '⬇️ Baixar imagem';
+    dl.className = 'download-img-btn';
+    contentEl.appendChild(dl);
+  }
+  if (m.videoData) {
+    contentEl.appendChild(montarPlayerVideo(m.videoData));
+  }
+  if (m.sources && m.sources.length) {
+    const fb = renderFontes(m.sources);
+    if (fb) contentEl.appendChild(fb);
+  }
+  div.appendChild(bubble);
+  return div;
+}
+
 function abrirConversa(id) {
   const conv = historico.find(function(c) { return c.id === id; });
   if (!conv) return;
@@ -610,57 +756,18 @@ function abrirConversa(id) {
   if (!conv.messages.length) {
     chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
   } else {
-    conv.messages.forEach(function(m) {
+    conv.messages.forEach(function(m, idx) {
       if (m.topicBreak) {
         const div = document.createElement('div');
         div.className = 'topic-divider';
         div.textContent = 'novo assunto';
         chat.appendChild(div);
       }
-      const div = document.createElement('div');
-      div.className = 'msg ' + (m.role === 'user' ? 'user' : 'bot');
-      const bubble = document.createElement('div');
-      bubble.className = 'bubble';
       if (m.role === 'user') {
-        if (m.imageDataUrl) {
-          const img = document.createElement('img');
-          img.className = 'msg-img';
-          img.src = m.imageDataUrl;
-          bubble.appendChild(img);
-        }
-        if (m.text) {
-          const span = document.createElement('span');
-          span.textContent = m.text;
-          bubble.appendChild(span);
-        }
+        chat.appendChild(criarBolhaUsuario(m, idx));
       } else {
-        bubble.innerHTML = '<div class="content"></div>';
-        const contentEl = bubble.querySelector('.content');
-        aplicarRender(contentEl, m.text || '');
-        if (m.imageDataUrl) {
-          const img = document.createElement('img');
-          img.src = m.imageDataUrl;
-          img.className = 'msg-img';
-          img.style.maxWidth = '100%';
-          img.style.borderRadius = '12px';
-          contentEl.appendChild(img);
-          const dl = document.createElement('a');
-          dl.href = m.imageDataUrl;
-          dl.download = 'nicolasgpt-imagem.jpg';
-          dl.textContent = '⬇️ Baixar imagem';
-          dl.className = 'download-img-btn';
-          contentEl.appendChild(dl);
-        }
-        if (m.videoData) {
-          contentEl.appendChild(montarPlayerVideo(m.videoData));
-        }
-        if (m.sources && m.sources.length) {
-          const fb = renderFontes(m.sources);
-          if (fb) contentEl.appendChild(fb);
-        }
+        chat.appendChild(recriarMensagemBot(m));
       }
-      div.appendChild(bubble);
-      chat.appendChild(div);
     });
   }
   fecharDrawer();
@@ -951,57 +1058,7 @@ attachRemove.onclick = function() {
 
 let enviando = false;
 
-async function enviar() {
-  if (enviando) return;
-  const texto = promptEl.value.trim();
-  if (!texto && !imagemAnexada) return;
-
-  const imagemParaHistorico = imagemAnexada ? imagemAnexada.dataUrl : null;
-
-  let userHtml = '<div class="bubble">';
-  if (imagemAnexada) userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
-  if (texto) userHtml += escapeHtml(texto);
-  userHtml += '</div>';
-  addMsg('user', userHtml);
-
-  const conv = criarConversaSeNaoExistir(texto || 'Imagem enviada');
-  const historicoParaEnvio = conv.messages.slice(-6).map(function(m) {
-    return { role: m.role, text: m.text || '' };
-  });
-  salvarMensagemNaConversa(conv, {
-    role: 'user',
-    text: texto,
-    imageDataUrl: imagemParaHistorico,
-    ts: Date.now()
-  });
-
-  const payload = {
-    message: texto,
-    image: imagemAnexada ? { base64: imagemAnexada.base64, mime: imagemAnexada.mime } : null,
-    personality: personalidadeAtual,
-    memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
-    search: pesquisaAtiva,
-    history: historicoParaEnvio
-  };
-
-  promptEl.value = '';
-  promptEl.style.height = 'auto';
-  attachPreview.classList.remove('show');
-  attachImg.src = '';
-  imagemAnexada = null;
-  sendBtn.disabled = true;
-  enviando = true;
-
-  const botDiv = addMsg('bot', '');
-  const bubble = document.createElement('div');
-  bubble.className = 'bubble';
-  const linha = document.createElement('div');
-  linha.className = 'thinking-line';
-  linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando (0s)...</span>';
-  bubble.appendChild(linha);
-  botDiv.appendChild(bubble);
-  chat.scrollTop = chat.scrollHeight;
-
+async function processarStreamChat(payload, conv, botDiv, bubble, linha, intervalRef) {
   let segundos = 0;
   let modoCoding = false;
   const interval = setInterval(function() {
@@ -1010,6 +1067,7 @@ async function enviar() {
     if (!el) return;
     if (!modoCoding) el.textContent = 'Pensando (' + segundos + 's)...';
   }, 1000);
+  intervalRef.id = interval;
 
   let contentEl = null;
   let textoAcumulado = '';
@@ -1195,8 +1253,124 @@ async function enviar() {
     else if (erro.message && erro.message.includes('Failed to fetch')) p.textContent = 'falha de conexão. espera 30s e manda de novo.';
     else p.textContent = 'deu erro: ' + erro.message;
     if (contentEl) contentEl.appendChild(p); else bubble.appendChild(p);
+  }
+}
+
+async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
+  const conv = getConversaAtual();
+  if (!conv) return;
+
+  msgObj.text = novoTexto;
+  msgObj.editCount = (msgObj.editCount || 0) + 1;
+  msgObj.ts = Date.now();
+  conv.updatedAt = Date.now();
+
+  // Remove mensagens posteriores à editada (pergunta antiga + resposta antiga)
+  conv.messages = conv.messages.slice(0, msgIndex + 1);
+  salvarHistoricoLista(historico);
+
+  abrirConversa(conv.id);
+
+  const historicoParaEnvio = conv.messages.slice(-6, -1).map(function(m) {
+    return { role: m.role, text: m.text || '' };
+  });
+
+  if (enviando) return;
+  sendBtn.disabled = true;
+  enviando = true;
+
+  const botDiv = addMsg('bot', '');
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  const linha = document.createElement('div');
+  linha.className = 'thinking-line';
+  linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando (0s)...</span>';
+  bubble.appendChild(linha);
+  botDiv.appendChild(bubble);
+  chat.scrollTop = chat.scrollHeight;
+
+  const intervalRef = { id: null };
+  const payload = {
+    message: novoTexto,
+    image: null,
+    personality: personalidadeAtual,
+    memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
+    search: pesquisaAtiva,
+    history: historicoParaEnvio
+  };
+
+  try {
+    await processarStreamChat(payload, conv, botDiv, bubble, linha, intervalRef);
   } finally {
-    clearInterval(interval);
+    sendBtn.disabled = false;
+    enviando = false;
+    promptEl.focus();
+  }
+}
+
+async function enviar() {
+  if (enviando) return;
+  const texto = promptEl.value.trim();
+  if (!texto && !imagemAnexada) return;
+
+  const imagemParaHistorico = imagemAnexada ? imagemAnexada.dataUrl : null;
+
+  let userHtml = '<div class="bubble">';
+  if (imagemAnexada) userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
+  if (texto) userHtml += escapeHtml(texto);
+  userHtml += '</div>';
+  const tempUserDiv = addMsg('user', userHtml);
+
+  const conv = criarConversaSeNaoExistir(texto || 'Imagem enviada');
+  const historicoParaEnvio = conv.messages.slice(-6).map(function(m) {
+    return { role: m.role, text: m.text || '' };
+  });
+  const novaMsg = {
+    role: 'user',
+    text: texto,
+    imageDataUrl: imagemParaHistorico,
+    editCount: 0,
+    ts: Date.now()
+  };
+  salvarMensagemNaConversa(conv, novaMsg);
+  const msgIndex = conv.messages.length - 1;
+
+  // Troca a bolha temporária pela bolha com botão de editar
+  chat.removeChild(tempUserDiv);
+  chat.appendChild(criarBolhaUsuario(novaMsg, msgIndex));
+  chat.scrollTop = chat.scrollHeight;
+
+  const payload = {
+    message: texto,
+    image: imagemAnexada ? { base64: imagemAnexada.base64, mime: imagemAnexada.mime } : null,
+    personality: personalidadeAtual,
+    memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
+    search: pesquisaAtiva,
+    history: historicoParaEnvio
+  };
+
+  promptEl.value = '';
+  promptEl.style.height = 'auto';
+  attachPreview.classList.remove('show');
+  attachImg.src = '';
+  imagemAnexada = null;
+  sendBtn.disabled = true;
+  enviando = true;
+
+  const botDiv = addMsg('bot', '');
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  const linha = document.createElement('div');
+  linha.className = 'thinking-line';
+  linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando (0s)...</span>';
+  bubble.appendChild(linha);
+  botDiv.appendChild(bubble);
+  chat.scrollTop = chat.scrollHeight;
+
+  const intervalRef = { id: null };
+  try {
+    await processarStreamChat(payload, conv, botDiv, bubble, linha, intervalRef);
+  } finally {
     sendBtn.disabled = false;
     enviando = false;
     promptEl.focus();
