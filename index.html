@@ -6,391 +6,67 @@
 <title>NicolasGPT</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
-
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-    background: #090b12;
-    color: #eef1f7;
-    min-height: 100vh;
-    display: flex;
-    flex-direction: column;
-  }
-
-  .app {
-    max-width: 720px;
-    width: 100%;
-    margin: 0 auto;
-    height: 100vh;
-    display: flex;
-    flex-direction: column;
-  }
-
-  header {
-    padding: 26px 22px 14px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-
-  .title h1 {
-    font-size: 30px;
-    font-weight: 800;
-    letter-spacing: -0.8px;
-    background: linear-gradient(90deg, #4be3ff, #6ea8ff);
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-  }
-
-  .title p {
-    font-size: 13px;
-    color: #7c8499;
-    margin-top: 2px;
-  }
-
-  .status-dot {
-    width: 9px;
-    height: 9px;
-    border-radius: 50%;
-    background: #ff6b6b;
-    box-shadow: 0 0 10px rgba(255, 107, 107, 0.6);
-    flex-shrink: 0;
-  }
-  .status-dot.on {
-    background: #4ade80;
-    box-shadow: 0 0 10px rgba(74, 222, 128, 0.6);
-  }
-
-  .chat {
-    flex: 1;
-    overflow-y: auto;
-    padding: 18px 22px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    scrollbar-width: thin;
-    scrollbar-color: rgba(255,255,255,0.12) transparent;
-  }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #090b12; color: #eef1f7; min-height: 100vh; display: flex; flex-direction: column; }
+  .app { max-width: 720px; width: 100%; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; }
+  header { padding: 26px 22px 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .title h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.8px; background: linear-gradient(90deg, #4be3ff, #6ea8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .title p { font-size: 13px; color: #7c8499; margin-top: 2px; }
+  .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff6b6b; box-shadow: 0 0 10px rgba(255,107,107,0.6); flex-shrink: 0; }
+  .status-dot.on { background: #4ade80; box-shadow: 0 0 10px rgba(74,222,128,0.6); }
+  .chat { flex: 1; overflow-y: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
   .chat::-webkit-scrollbar { width: 4px; }
   .chat::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
-
-  .msg {
-    max-width: 90%;
-    animation: rise .25s ease;
-  }
-  @keyframes rise {
-    from { opacity: 0; transform: translateY(8px); }
-    to { opacity: 1; transform: translateY(0); }
-  }
-
+  .msg { max-width: 90%; animation: rise .25s ease; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   .msg.user { align-self: flex-end; }
   .msg.bot { align-self: flex-start; }
-
-  .bubble {
-    padding: 13px 16px;
-    border-radius: 16px;
-    font-size: 15px;
-    line-height: 1.55;
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-
-  .user .bubble {
-    background: #161925;
-    border: 1px solid rgba(255,255,255,0.07);
-    color: #eef1f7;
-    border-bottom-right-radius: 6px;
-  }
-
-  .bot .bubble {
-    background: #121622;
-    border: 1px solid rgba(255,255,255,0.06);
-    color: #dfe5f2;
-    border-bottom-left-radius: 6px;
-  }
-
-  .code-wrap {
-    position: relative;
-    margin: 10px 0;
-    background: #080a10;
-    border: 1px solid rgba(110, 231, 255, 0.22);
-    border-radius: 10px;
-    overflow: hidden;
-  }
-
-  .code-wrap pre {
-    background: transparent;
-    border: none;
-    border-radius: 0;
-    padding: 14px 12px 12px;
-    margin: 0;
-    overflow-x: auto;
-    font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
-    font-size: 13px;
-    line-height: 1.5;
-    color: #a9e6ff;
-    white-space: pre;
-  }
-
-  .copy-code-btn {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    background: rgba(16, 20, 32, 0.95);
-    border: 1px solid rgba(110, 231, 255, 0.3);
-    color: #8bb8ff;
-    padding: 5px 10px;
-    border-radius: 8px;
-    font-size: 11.5px;
-    font-weight: 600;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    transition: .2s;
-    z-index: 2;
-  }
-  .copy-code-btn:hover {
-    background: rgba(110, 168, 255, 0.22);
-    border-color: rgba(110, 168, 255, 0.6);
-    color: #cfe3ff;
-  }
-  .copy-code-btn.copied {
-    background: rgba(74, 222, 128, 0.2);
-    border-color: rgba(74, 222, 128, 0.6);
-    color: #86efac;
-  }
-
-  .bubble code {
-    background: rgba(0,0,0,0.4);
-    padding: 2px 6px;
-    border-radius: 5px;
-    font-family: monospace;
-    font-size: 13.5px;
-    color: #9fe2ff;
-  }
-  .code-wrap pre code {
-    background: transparent;
-    padding: 0;
-    color: inherit;
-    font-size: inherit;
-  }
-
-  .msg-img {
-    max-width: 240px;
-    border-radius: 10px;
-    margin-bottom: 8px;
-    display: block;
-    border: 1px solid rgba(255,255,255,0.12);
-  }
-
-  .thinking-line {
-    font-size: 13px;
-    color: #7e8aa8;
-    font-style: italic;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    margin-bottom: 10px;
-  }
-  .thinking-line.coding {
-    color: #8bb8ff;
-  }
-  .dot-pulse {
-    width: 7px; height: 7px; border-radius: 50%;
-    background: #6ea8ff;
-    animation: pulse 1s infinite;
-    flex-shrink: 0;
-  }
-  @keyframes pulse {
-    0%, 100% { opacity: 0.3; transform: scale(0.8); }
-    50% { opacity: 1; transform: scale(1.2); }
-  }
-
-  .input-area {
-    padding: 10px 14px calc(18px + env(safe-area-inset-bottom, 0px));
-    background: #090b12;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .attach-preview {
-    display: none;
-    align-items: center;
-    gap: 10px;
-    padding: 8px;
-    background: #121622;
-    border: 1px solid rgba(110, 168, 255, 0.35);
-    border-radius: 14px;
-    width: fit-content;
-  }
+  .bubble { padding: 13px 16px; border-radius: 16px; font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+  .user .bubble { background: #161925; border: 1px solid rgba(255,255,255,0.07); color: #eef1f7; border-bottom-right-radius: 6px; }
+  .bot .bubble { background: #121622; border: 1px solid rgba(255,255,255,0.06); color: #dfe5f2; border-bottom-left-radius: 6px; }
+  .code-wrap { position: relative; margin: 10px 0; background: #080a10; border: 1px solid rgba(110,231,255,0.22); border-radius: 10px; overflow: hidden; }
+  .code-wrap pre { background: transparent; border: none; border-radius: 0; padding: 14px 12px 12px; margin: 0; overflow-x: auto; font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace; font-size: 13px; line-height: 1.5; color: #a9e6ff; white-space: pre; }
+  .copy-code-btn { position: absolute; top: 8px; right: 8px; background: rgba(16,20,32,0.95); border: 1px solid rgba(110,231,255,0.3); color: #8bb8ff; padding: 5px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: .2s; z-index: 2; }
+  .copy-code-btn:hover { background: rgba(110,168,255,0.22); border-color: rgba(110,168,255,0.6); color: #cfe3ff; }
+  .copy-code-btn.copied { background: rgba(74,222,128,0.2); border-color: rgba(74,222,128,0.6); color: #86efac; }
+  .bubble code { background: rgba(0,0,0,0.4); padding: 2px 6px; border-radius: 5px; font-family: monospace; font-size: 13.5px; color: #9fe2ff; }
+  .code-wrap pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
+  .msg-img { max-width: 240px; border-radius: 10px; margin-bottom: 8px; display: block; border: 1px solid rgba(255,255,255,0.12); }
+  .thinking-line { font-size: 13px; color: #7e8aa8; font-style: italic; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .thinking-line.coding { color: #8bb8ff; }
+  .dot-pulse { width: 7px; height: 7px; border-radius: 50%; background: #6ea8ff; animation: pulse 1s infinite; flex-shrink: 0; }
+  @keyframes pulse { 0%, 100% { opacity: 0.3; transform: scale(0.8); } 50% { opacity: 1; transform: scale(1.2); } }
+  .input-area { padding: 10px 14px calc(18px + env(safe-area-inset-bottom, 0px)); background: #090b12; display: flex; flex-direction: column; gap: 8px; }
+  .attach-preview { display: none; align-items: center; gap: 10px; padding: 8px; background: #121622; border: 1px solid rgba(110,168,255,0.35); border-radius: 14px; width: fit-content; }
   .attach-preview.show { display: flex; }
-  .attach-preview img {
-    width: 46px; height: 46px;
-    object-fit: cover; border-radius: 8px;
-    border: 1px solid rgba(255,255,255,0.15);
-  }
-  .attach-preview span {
-    font-size: 12px; color: #9fb6e8;
-    max-width: 140px; overflow: hidden;
-    text-overflow: ellipsis; white-space: nowrap;
-  }
-  .attach-preview button {
-    background: rgba(255, 80, 80, 0.18);
-    border: 1px solid rgba(255, 80, 80, 0.4);
-    color: #ff8a8a;
-    border-radius: 8px;
-    width: 28px; height: 28px;
-    cursor: pointer; font-size: 13px;
-  }
-
-  .input-row {
-    display: flex;
-    gap: 10px;
-    align-items: flex-end;
-  }
-
-  .composer {
-    flex: 1;
-    position: relative;
-    background: #111420;
-    border: 1px solid rgba(255,255,255,0.08);
-    border-radius: 16px;
-    display: flex;
-    align-items: flex-end;
-    padding: 6px 8px 6px 6px;
-    transition: border-color .2s;
-  }
-  .composer:focus-within {
-    border-color: rgba(110, 168, 255, 0.5);
-  }
-
-  .plus-btn {
-    width: 36px; height: 36px;
-    border-radius: 12px;
-    border: none;
-    background: rgba(110, 168, 255, 0.14);
-    color: #8bb8ff;
-    font-size: 22px;
-    font-weight: 400;
-    cursor: pointer;
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    transition: .2s;
-    line-height: 1;
-  }
-  .plus-btn:hover { background: rgba(110, 168, 255, 0.26); }
-
-  #prompt {
-    flex: 1;
-    background: transparent;
-    border: none;
-    outline: none;
-    color: #eef1f7;
-    font-size: 15px;
-    font-family: inherit;
-    resize: none;
-    max-height: 120px;
-    line-height: 1.45;
-    padding: 9px 6px;
-  }
+  .attach-preview img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); }
+  .attach-preview span { font-size: 12px; color: #9fb6e8; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .attach-preview button { background: rgba(255,80,80,0.18); border: 1px solid rgba(255,80,80,0.4); color: #ff8a8a; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 13px; }
+  .input-row { display: flex; gap: 10px; align-items: flex-end; }
+  .composer { flex: 1; position: relative; background: #111420; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; display: flex; align-items: flex-end; padding: 6px 8px 6px 6px; transition: border-color .2s; }
+  .composer:focus-within { border-color: rgba(110,168,255,0.5); }
+  .plus-btn { width: 36px; height: 36px; border-radius: 12px; border: none; background: rgba(110,168,255,0.14); color: #8bb8ff; font-size: 22px; font-weight: 400; cursor: pointer; display: grid; place-items: center; flex-shrink: 0; transition: .2s; line-height: 1; }
+  .plus-btn:hover { background: rgba(110,168,255,0.26); }
+  #prompt { flex: 1; background: transparent; border: none; outline: none; color: #eef1f7; font-size: 15px; font-family: inherit; resize: none; max-height: 120px; line-height: 1.45; padding: 9px 6px; }
   #prompt::placeholder { color: #5e667a; }
-
-  #send {
-    height: 50px;
-    padding: 0 22px;
-    border-radius: 16px;
-    border: none;
-    background: linear-gradient(135deg, #7b6cff, #38bdf8);
-    color: #fff;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-    transition: .2s;
-    flex-shrink: 0;
-    align-self: flex-end;
-    box-shadow: 0 4px 18px rgba(86, 130, 255, 0.3);
-  }
+  #send { height: 50px; padding: 0 22px; border-radius: 16px; border: none; background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: .2s; flex-shrink: 0; align-self: flex-end; box-shadow: 0 4px 18px rgba(86,130,255,0.3); }
   #send:hover { filter: brightness(1.08); }
   #send:disabled { opacity: 0.45; cursor: not-allowed; filter: none; box-shadow: none; }
-
-  .gallery-modal {
-    position: fixed; inset: 0;
-    background: rgba(0,0,0,0.75);
-    z-index: 100;
-    display: none;
-    align-items: flex-end;
-    justify-content: center;
-    padding: 16px;
-    backdrop-filter: blur(6px);
-  }
+  .gallery-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100; display: none; align-items: flex-end; justify-content: center; padding: 16px; backdrop-filter: blur(6px); }
   .gallery-modal.show { display: flex; }
-  .gallery-box {
-    background: #111420;
-    border: 1px solid rgba(110, 168, 255, 0.3);
-    border-radius: 20px;
-    width: 100%;
-    max-width: 640px;
-    max-height: 72vh;
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
-    animation: slideUp .22s ease;
-  }
-  @keyframes slideUp {
-    from { transform: translateY(40px); opacity: 0; }
-    to { transform: translateY(0); opacity: 1; }
-  }
-  .gallery-header {
-    display: flex; align-items: center; justify-content: space-between;
-    padding: 14px 16px;
-    border-bottom: 1px solid rgba(255,255,255,0.07);
-  }
+  .gallery-box { background: #111420; border: 1px solid rgba(110,168,255,0.3); border-radius: 20px; width: 100%; max-width: 640px; max-height: 72vh; display: flex; flex-direction: column; overflow: hidden; animation: slideUp .22s ease; }
+  @keyframes slideUp { from { transform: translateY(40px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .gallery-header { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.07); }
   .gallery-header h3 { font-size: 15px; color: #8bb8ff; font-weight: 600; }
-  .gallery-close {
-    background: rgba(255,255,255,0.06);
-    border: 1px solid rgba(255,255,255,0.14);
-    color: #c7c7dd;
-    width: 30px; height: 30px;
-    border-radius: 8px; cursor: pointer; font-size: 14px;
-  }
-  .gallery-grid {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 3px;
-    padding: 3px;
-    overflow-y: auto;
-    flex: 1;
-  }
-  .gallery-empty {
-    grid-column: 1/-1;
-    padding: 36px 20px;
-    text-align: center;
-    color: #6a7288;
-    font-size: 13px;
-  }
-  .gallery-footer {
-    padding: 12px 16px;
-    border-top: 1px solid rgba(255,255,255,0.07);
-    display: flex; justify-content: space-between; align-items: center;
-  }
-  .gallery-footer button {
-    background: rgba(110, 168, 255, 0.16);
-    border: 1px solid rgba(110, 168, 255, 0.4);
-    color: #8bb8ff;
-    padding: 8px 16px;
-    border-radius: 10px;
-    font-size: 13px; font-weight: 600;
-    cursor: pointer;
-  }
+  .gallery-close { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #c7c7dd; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+  .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; overflow-y: auto; flex: 1; }
+  .gallery-empty { grid-column: 1/-1; padding: 36px 20px; text-align: center; color: #6a7288; font-size: 13px; }
+  .gallery-footer { padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.07); display: flex; justify-content: space-between; align-items: center; }
+  .gallery-footer button { background: rgba(110,168,255,0.16); border: 1px solid rgba(110,168,255,0.4); color: #8bb8ff; padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
   .gallery-footer span { font-size: 12px; color: #6a7288; }
+  .download-img-btn { display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 10px; background: rgba(110,168,255,0.18); border: 1px solid rgba(110,168,255,0.45); color: #8bb8ff; font-size: 13px; font-weight: 600; text-decoration: none; }
 </style>
 </head>
 <body>
-
 <div class="app">
   <header>
     <div class="title">
@@ -412,7 +88,6 @@
       <span id="attachName">foto.png</span>
       <button id="attachRemove" title="Remover">✕</button>
     </div>
-
     <div class="input-row">
       <div class="composer">
         <button class="plus-btn" id="plusBtn" title="Anexar foto da galeria">+</button>
@@ -465,42 +140,23 @@ function copiarTexto(texto, btn) {
     btn.dataset.original = original;
     btn.textContent = '✓ Copiado!';
     btn.classList.add('copied');
-    setTimeout(function() {
-      btn.textContent = original;
-      btn.classList.remove('copied');
-    }, 1800);
+    setTimeout(function() { btn.textContent = original; btn.classList.remove('copied'); }, 1800);
   };
   if (navigator.clipboard && window.isSecureContext) {
-    navigator.clipboard.writeText(texto).then(sucesso).catch(function() {
-      copiarFallback(texto, sucesso);
-    });
-  } else {
-    copiarFallback(texto, sucesso);
-  }
+    navigator.clipboard.writeText(texto).then(sucesso).catch(function() { copiarFallback(texto, sucesso); });
+  } else copiarFallback(texto, sucesso);
 }
-
 function copiarFallback(texto, onSuccess) {
   const ta = document.createElement('textarea');
-  ta.value = texto;
-  ta.style.position = 'fixed';
-  ta.style.top = '0';
-  ta.style.left = '0';
-  ta.style.opacity = '0';
-  ta.style.pointerEvents = 'none';
-  document.body.appendChild(ta);
-  ta.focus();
-  ta.select();
-  ta.setSelectionRange(0, texto.length);
-  let ok = false;
-  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  ta.value = texto; ta.style.position = 'fixed'; ta.style.top = '0'; ta.style.left = '0';
+  ta.style.opacity = '0'; ta.style.pointerEvents = 'none';
+  document.body.appendChild(ta); ta.focus(); ta.select(); ta.setSelectionRange(0, texto.length);
+  let ok = false; try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
   document.body.removeChild(ta);
-  if (ok) onSuccess();
-  else alert('Não deu pra copiar. Seleciona o código na tela e copia na mão.');
+  if (ok) onSuccess(); else alert('Não deu pra copiar. Seleciona o código na tela e copia na mão.');
 }
 
-function escapeHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
+function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
 
 function renderTexto(texto) {
   let html = escapeHtml(texto);
@@ -516,10 +172,8 @@ function renderTexto(texto) {
   html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
     const i = parseInt(idx);
     const codigo = blocos[i] ? blocos[i].code : '';
-    return '<div class="code-wrap">' +
-             '<pre><code>' + codigo + '</code></pre>' +
-             '<button class="copy-code-btn" data-code-idx="' + i + '">📋 Copiar</button>' +
-           '</div>';
+    return '<div class="code-wrap"><pre><code>' + codigo + '</code></pre>' +
+           '<button class="copy-code-btn" data-code-idx="' + i + '">📋 Copiar</button></div>';
   });
   return { html, blocos };
 }
@@ -532,10 +186,7 @@ function aplicarRender(el, texto) {
       e.stopPropagation();
       const idx = parseInt(btn.dataset.codeIdx);
       const bloco = blocos[idx];
-      if (bloco) {
-        btn.dataset.original = '📋 Copiar';
-        copiarTexto(bloco.code, btn);
-      }
+      if (bloco) { btn.dataset.original = '📋 Copiar'; copiarTexto(bloco.code, btn); }
     };
   });
 }
@@ -550,12 +201,8 @@ function addMsg(tipo, html) {
 }
 
 async function pingar() {
-  try {
-    const r = await fetch('/api/ping', { method: 'GET' });
-    statusDot.classList.toggle('on', r.ok);
-  } catch (e) {
-    statusDot.classList.remove('on');
-  }
+  try { const r = await fetch('/api/ping', { method: 'GET' }); statusDot.classList.toggle('on', r.ok); }
+  catch (e) { statusDot.classList.remove('on'); }
 }
 pingar();
 setInterval(pingar, 4 * 60 * 1000);
@@ -563,7 +210,6 @@ setInterval(pingar, 4 * 60 * 1000);
 plusBtn.onclick = async function() {
   galleryModal.classList.add('show');
   galleryGrid.innerHTML = '<div class="gallery-empty">carregando fotos da galeria...</div>';
-
   if (window.showOpenFilePicker) {
     try {
       const [handle] = await window.showOpenFilePicker({
@@ -571,11 +217,7 @@ plusBtn.onclick = async function() {
         multiple: false
       });
       const file = await handle.getFile();
-      if (file) {
-        await carregarArquivo(file);
-        galleryModal.classList.remove('show');
-        return;
-      }
+      if (file) { await carregarArquivo(file); galleryModal.classList.remove('show'); return; }
     } catch (e) {}
   }
   setTimeout(function() {
@@ -587,26 +229,17 @@ plusBtn.onclick = async function() {
 function renderGaleriaVazia() {
   galleryGrid.innerHTML = '';
   const btn = document.createElement('button');
-  btn.style.gridColumn = '1 / -1';
-  btn.style.padding = '36px 20px';
-  btn.style.display = 'flex';
-  btn.style.flexDirection = 'column';
-  btn.style.alignItems = 'center';
-  btn.style.gap = '10px';
-  btn.style.background = 'rgba(110, 168, 255, 0.10)';
-  btn.style.border = '1px dashed rgba(110, 168, 255, 0.45)';
-  btn.style.borderRadius = '14px';
-  btn.style.color = '#8bb8ff';
-  btn.style.cursor = 'pointer';
+  btn.style.gridColumn = '1 / -1'; btn.style.padding = '36px 20px';
+  btn.style.display = 'flex'; btn.style.flexDirection = 'column'; btn.style.alignItems = 'center'; btn.style.gap = '10px';
+  btn.style.background = 'rgba(110,168,255,0.10)'; btn.style.border = '1px dashed rgba(110,168,255,0.45)';
+  btn.style.borderRadius = '14px'; btn.style.color = '#8bb8ff'; btn.style.cursor = 'pointer';
   btn.innerHTML = '<span style="font-size:30px">🖼️</span><span style="font-size:13.5px">Abrir galeria do celular</span><span style="font-size:11.5px;color:#6a7288">PNG, JPG, GIF, WEBP</span>';
   btn.onclick = function() { fileInput.click(); };
   galleryGrid.appendChild(btn);
 }
 
 galleryClose.onclick = function() { galleryModal.classList.remove('show'); };
-galleryModal.addEventListener('click', function(e) {
-  if (e.target === galleryModal) galleryModal.classList.remove('show');
-});
+galleryModal.addEventListener('click', function(e) { if (e.target === galleryModal) galleryModal.classList.remove('show'); });
 galleryPickFile.onclick = function() { fileInput.click(); };
 
 fileInput.addEventListener('change', async function(e) {
@@ -617,131 +250,58 @@ fileInput.addEventListener('change', async function(e) {
   fileInput.value = '';
 });
 
-// ============================================================
-// MELHORA DE IMAGEM: redimensiona, nitidez, remove ruído
-// e converte pra JPEG de qualidade alta antes de mandar
-// ============================================================
 async function melhorarImagem(file) {
   return new Promise(function(resolve) {
     const img = new Image();
     const url = URL.createObjectURL(file);
-
     img.onload = function() {
       URL.revokeObjectURL(url);
-
-      // alvo: lado maior até 1600px — mantém detalhe mas não pesa
       const MAX = 1600;
-      let w = img.width;
-      let h = img.height;
-
+      let w = img.width, h = img.height;
       if (w > MAX || h > MAX) {
         const ratio = Math.min(MAX / w, MAX / h);
-        w = Math.round(w * ratio);
-        h = Math.round(h * ratio);
+        w = Math.round(w * ratio); h = Math.round(h * ratio);
       }
-
       const canvas = document.createElement('canvas');
-      canvas.width = w;
-      canvas.height = h;
+      canvas.width = w; canvas.height = h;
       const ctx = canvas.getContext('2d');
-
-      // desenha com suavização
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(img, 0, 0, w, h);
-
-      // nitidez + remoção de ruído suave via convolução
       try {
         const imgData = ctx.getImageData(0, 0, w, h);
         const src = imgData.data;
         const dst = new Uint8ClampedArray(src.length);
-
-        // kernel de sharpen suave: centro 5, vizinhos -1, bordas distantes -0.25
-        // também atenua cores de marca d'água claras (pixels quase brancos)
         const w4 = w * 4;
-
         for (let y = 1; y < h - 1; y++) {
           for (let x = 1; x < w - 1; x++) {
             const i = (y * w + x) * 4;
-            const up = i - w4;
-            const dn = i + w4;
-            const lf = i - 4;
-            const rt = i + 4;
-
+            const up = i - w4, dn = i + w4, lf = i - 4, rt = i + 4;
             for (let c = 0; c < 3; c++) {
-              const centro = src[i + c];
-              const viz =
-                src[up + c] +
-                src[dn + c] +
-                src[lf + c] +
-                src[rt + c];
-              // sharpen suave: 1.4*centro - 0.1*vizinhos
-              let v = centro * 1.4 - viz * 0.1;
-              if (v < 0) v = 0;
-              if (v > 255) v = 255;
+              let v = src[i + c] * 1.4 - (src[up + c] + src[dn + c] + src[lf + c] + src[rt + c]) * 0.1;
+              if (v < 0) v = 0; if (v > 255) v = 255;
               dst[i + c] = v;
             }
             dst[i + 3] = src[i + 3];
           }
         }
-
-        // bordas ficam como estão
-        for (let x = 0; x < w; x++) {
-          const a = x * 4;
-          const b = ((h - 1) * w + x) * 4;
-          dst[a] = src[a]; dst[a + 1] = src[a + 1]; dst[a + 2] = src[a + 2]; dst[a + 3] = src[a + 3];
-          dst[b] = src[b]; dst[b + 1] = src[b + 1]; dst[b + 2] = src[b + 2]; dst[b + 3] = src[b + 3];
-        }
-        for (let y = 0; y < h; y++) {
-          const a = (y * w) * 4;
-          const b = (y * w + (w - 1)) * 4;
-          dst[a] = src[a]; dst[a + 1] = src[a + 1]; dst[a + 2] = src[a + 2]; dst[a + 3] = src[a + 3];
-          dst[b] = src[b]; dst[b + 1] = src[b + 1]; dst[b + 2] = src[b + 2]; dst[b + 3] = src[b + 3];
-        }
-
         ctx.putImageData(new ImageData(dst, w, h), 0, 0);
-      } catch (e) {
-        // se getImageData falhar (CORS), segue com a imagem original do canvas
-      }
-
-      // converte pra JPEG q=0.92 (mais nítido e menor que PNG)
-      canvas.toBlob(function(blob) {
-        if (!blob) { resolve(file); return; }
-        resolve(blob);
-      }, 'image/jpeg', 0.92);
+      } catch (e) {}
+      canvas.toBlob(function(blob) { resolve(blob || file); }, 'image/jpeg', 0.92);
     };
-
-    img.onerror = function() {
-      URL.revokeObjectURL(url);
-      resolve(file);
-    };
-
+    img.onerror = function() { URL.revokeObjectURL(url); resolve(file); };
     img.src = url;
   });
 }
 
 async function carregarArquivo(file) {
-  if (!file.type.startsWith('image/')) {
-    alert('Escolhe uma imagem (PNG, JPG, GIF, WEBP).');
-    return;
-  }
-  if (file.size > 15 * 1024 * 1024) {
-    alert('Imagem muito grande. Máximo 15MB.');
-    return;
-  }
-
-  // passa por melhora antes de anexar
+  if (!file.type.startsWith('image/')) { alert('Escolhe uma imagem.'); return; }
+  if (file.size > 15 * 1024 * 1024) { alert('Imagem muito grande. Máximo 15MB.'); return; }
   const melhorada = await melhorarImagem(file);
-
   const reader = new FileReader();
   reader.onload = function(ev) {
     const dataUrl = ev.target.result;
-    imagemAnexada = {
-      base64: dataUrl.split(',')[1],
-      mime: 'image/jpeg',
-      name: file.name,
-      dataUrl: dataUrl
-    };
+    imagemAnexada = { base64: dataUrl.split(',')[1], mime: 'image/jpeg', name: file.name, dataUrl: dataUrl };
     attachImg.src = dataUrl;
     attachName.textContent = file.name + ' (melhorada)';
     attachPreview.classList.add('show');
@@ -764,9 +324,7 @@ async function enviar() {
   if (!texto && !imagemAnexada) return;
 
   let userHtml = '<div class="bubble">';
-  if (imagemAnexada) {
-    userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
-  }
+  if (imagemAnexada) userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
   if (texto) userHtml += escapeHtml(texto);
   userHtml += '</div>';
   addMsg('user', userHtml);
@@ -825,7 +383,6 @@ async function enviar() {
       body: JSON.stringify(payload),
       signal: controller.signal
     });
-
     clearTimeout(timeoutId);
 
     if (!resp.ok) {
@@ -854,12 +411,26 @@ async function enviar() {
         try {
           const j = JSON.parse(data);
           if (j.delta) {
-            if (!modoCoding && (j.delta.includes('```') || textoAcumulado.includes('```'))) {
-              entrarModoCoding();
-            }
+            if (!modoCoding && (j.delta.includes('```') || textoAcumulado.includes('```'))) entrarModoCoding();
             textoAcumulado += j.delta;
             recebeuAlgo = true;
             aplicarRender(contentEl, textoAcumulado);
+            chat.scrollTop = chat.scrollHeight;
+          }
+          if (j.image) {
+            recebeuAlgo = true;
+            const img = document.createElement('img');
+            img.src = j.image;
+            img.className = 'msg-img';
+            img.style.maxWidth = '100%';
+            img.style.borderRadius = '12px';
+            contentEl.appendChild(img);
+            const dl = document.createElement('a');
+            dl.href = j.image;
+            dl.download = 'imagem-melhorada.jpg';
+            dl.textContent = '⬇️ Baixar imagem';
+            dl.className = 'download-img-btn';
+            contentEl.appendChild(dl);
             chat.scrollTop = chat.scrollHeight;
           }
           if (j.error) {
@@ -871,12 +442,8 @@ async function enviar() {
 
     clearInterval(interval);
     linha.remove();
-
-    if (!recebeuAlgo) {
-      contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
-    } else {
-      aplicarRender(contentEl, textoAcumulado);
-    }
+    if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
+    else aplicarRender(contentEl, textoAcumulado);
   } catch (erro) {
     clearInterval(interval);
     try { linha.remove(); } catch (e) {}
@@ -886,8 +453,7 @@ async function enviar() {
     if (isAbort) p.textContent = 'tempo esgotado (5 min). tenta de novo.';
     else if (erro.message && erro.message.includes('Failed to fetch')) p.textContent = 'falha de conexão. espera 30s e manda de novo.';
     else p.textContent = 'deu erro: ' + erro.message;
-    if (contentEl) contentEl.appendChild(p);
-    else bubble.appendChild(p);
+    if (contentEl) contentEl.appendChild(p); else bubble.appendChild(p);
   } finally {
     clearInterval(interval);
     sendBtn.disabled = false;
@@ -900,11 +466,9 @@ promptEl.addEventListener('input', function() {
   promptEl.style.height = 'auto';
   promptEl.style.height = Math.min(promptEl.scrollHeight, 120) + 'px';
 });
-
 promptEl.addEventListener('keydown', function(e) {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviar(); }
 });
-
 sendBtn.addEventListener('click', enviar);
 promptEl.focus();
 </script>
