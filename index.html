@@ -110,18 +110,53 @@
     border-bottom-left-radius: 6px;
   }
 
+  .code-wrap {
+    position: relative;
+    margin: 10px 0;
+  }
+
   .bubble pre {
     background: #080a10;
     border: 1px solid rgba(110, 231, 255, 0.22);
     border-radius: 10px;
     padding: 12px;
-    margin: 10px 0;
+    margin: 0;
     overflow-x: auto;
     font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
     font-size: 13px;
     line-height: 1.5;
     color: #a9e6ff;
     white-space: pre;
+  }
+
+  .copy-code-btn {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    background: rgba(16, 20, 32, 0.9);
+    border: 1px solid rgba(110, 231, 255, 0.3);
+    color: #8bb8ff;
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    transition: .2s;
+    backdrop-filter: blur(4px);
+    z-index: 2;
+  }
+  .copy-code-btn:hover {
+    background: rgba(110, 168, 255, 0.22);
+    border-color: rgba(110, 168, 255, 0.6);
+    color: #cfe3ff;
+  }
+  .copy-code-btn.copied {
+    background: rgba(74, 222, 128, 0.2);
+    border-color: rgba(74, 222, 128, 0.6);
+    color: #86efac;
   }
 
   .bubble code {
@@ -412,6 +447,114 @@ const statusDot = document.getElementById('statusDot');
 
 let imagemAnexada = null;
 
+// ============================================================
+// COPIAR TEXTO COM FALLBACK
+// ============================================================
+function copiarTexto(texto, btn) {
+  const sucesso = function() {
+    const original = btn.dataset.original || btn.textContent;
+    btn.dataset.original = original;
+    btn.textContent = '✓ Copiado!';
+    btn.classList.add('copied');
+    setTimeout(function() {
+      btn.textContent = original;
+      btn.classList.remove('copied');
+    }, 1800);
+  };
+
+  if (navigator.clipboard && window.isSecureContext) {
+    navigator.clipboard.writeText(texto).then(sucesso).catch(function() {
+      copiarFallback(texto, sucesso);
+    });
+  } else {
+    copiarFallback(texto, sucesso);
+  }
+}
+
+function copiarFallback(texto, onSuccess) {
+  const ta = document.createElement('textarea');
+  ta.value = texto;
+  ta.style.position = 'fixed';
+  ta.style.top = '0';
+  ta.style.left = '0';
+  ta.style.opacity = '0';
+  ta.style.pointerEvents = 'none';
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, texto.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+  document.body.removeChild(ta);
+  if (ok) {
+    onSuccess();
+  } else {
+    alert('Não deu pra copiar automaticamente. Seleciona o código na tela e copia na mão.');
+  }
+}
+
+// ============================================================
+// RENDER DE TEXTO COM BOTÃO DE COPIAR EM CADA BLOCO
+// ============================================================
+function escapeHtml(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renderTexto(texto) {
+  let html = escapeHtml(texto);
+  const blocos = [];
+
+  // bloco ```lang ... ```
+  html = html.replace(/```(\w+)?\n?([\s\S]*?)```/g, function(m, lang, code) {
+    const idx = blocos.length;
+    const codeClean = code.trim();
+    blocos.push({
+      code: codeClean,
+      html: '<div class="code-wrap">' +
+            '<pre><code>' + codeClean + '</code></pre>' +
+            '<button class="copy-code-btn" data-idx="' + idx + '">📋 Copiar</button>' +
+            '</div>'
+    });
+    return '§§BLOCO' + idx + '§§';
+  });
+
+  html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  html = html.replace(/\n/g, '<br>');
+  html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
+    return blocos[parseInt(idx)].html;
+  });
+
+  return { html, blocos };
+}
+
+function aplicarRender(el, texto) {
+  const { html, blocos } = renderTexto(texto);
+  el.innerHTML = html;
+
+  // liga os botões de copiar
+  el.querySelectorAll('.copy-code-btn').forEach(function(btn) {
+    btn.onclick = function(e) {
+      e.stopPropagation();
+      const idx = parseInt(btn.dataset.idx);
+      const bloco = blocos[idx];
+      if (bloco) copiarTexto(bloco.code, btn);
+    };
+  });
+}
+
+function addMsg(tipo, html) {
+  const div = document.createElement('div');
+  div.className = 'msg ' + tipo;
+  div.innerHTML = html;
+  chat.appendChild(div);
+  chat.scrollTop = chat.scrollHeight;
+  return div;
+}
+
+// ============================================================
+// KEEP-ALIVE
+// ============================================================
 async function pingar() {
   try {
     const r = await fetch('/api/ping', { method: 'GET' });
@@ -423,6 +566,9 @@ async function pingar() {
 pingar();
 setInterval(pingar, 4 * 60 * 1000);
 
+// ============================================================
+// GALERIA / ANEXO
+// ============================================================
 plusBtn.onclick = async function() {
   galleryModal.classList.add('show');
   galleryGrid.innerHTML = '<div class="gallery-empty">carregando fotos da galeria...</div>';
@@ -513,36 +659,9 @@ attachRemove.onclick = function() {
   attachImg.src = '';
 };
 
-function escapeHtml(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
-
-function renderTexto(texto) {
-  let html = escapeHtml(texto);
-  const blocos = [];
-  html = html.replace(/```(\w+)?\n?([\s\S]*?)```/g, function(m, lang, code) {
-    const idx = blocos.length;
-    blocos.push('<pre><code>' + code.trim() + '</code></pre>');
-    return '§§BLOCO' + idx + '§§';
-  });
-  html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-  html = html.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  html = html.replace(/\n/g, '<br>');
-  html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
-    return blocos[parseInt(idx)];
-  });
-  return html;
-}
-
-function addMsg(tipo, html) {
-  const div = document.createElement('div');
-  div.className = 'msg ' + tipo;
-  div.innerHTML = html;
-  chat.appendChild(div);
-  chat.scrollTop = chat.scrollHeight;
-  return div;
-}
-
+// ============================================================
+// ENVIO
+// ============================================================
 let enviando = false;
 
 async function enviar() {
@@ -598,10 +717,7 @@ async function enviar() {
 
     const resp = await fetch('/api/chat-stream', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream'
-      },
+      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
       body: JSON.stringify(payload),
       signal: controller.signal
     });
@@ -610,10 +726,7 @@ async function enviar() {
 
     if (!resp.ok) {
       let errTxt = 'erro ' + resp.status;
-      try {
-        const j = await resp.json();
-        if (j.error) errTxt = j.error;
-      } catch (e) {}
+      try { const j = await resp.json(); if (j.error) errTxt = j.error; } catch (e) {}
       throw new Error(errTxt);
     }
 
@@ -642,7 +755,7 @@ async function enviar() {
           if (j.delta) {
             textoAcumulado += j.delta;
             recebeuAlgo = true;
-            contentEl.innerHTML = renderTexto(textoAcumulado);
+            aplicarRender(contentEl, textoAcumulado);
             chat.scrollTop = chat.scrollHeight;
           }
           if (j.error) {
