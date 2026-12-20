@@ -560,6 +560,174 @@ Regras:
   throw new Error("não consegui gerar a apresentação: " + ultimoErro);
 }
 
+// ===== Gerador de APIs =====
+function detectarPedidoDeApi(message) {
+  if (!message) return false;
+  const m = message.toLowerCase();
+  const keywords = ["api","apis","endpoint","endpoints","rota","rotas","rest","restful","crud","backend","servidor","openapi","swagger","web service","microserviço","microservico"];
+  const verbos = ["criar","crie","cria","montar","monte","monta","fazer","faça","faz","gerar","gere","gera","desenhar","desenhe","desenha","estruturar","estruture","estrutura","definir","defina","planejar","planeje","quero","preciso"];
+  const temApi = keywords.some((k) => m.includes(k));
+  const temVerbo = verbos.some((v) => m.includes(v));
+  const temContexto = /\b(sobre|para|de|do|da|com|que|gerencia|controla|manipula|gerenciar|controlar)\b/i.test(m);
+  if (temApi && (temVerbo || temContexto)) return true;
+  if (/^(cria|monte|monta|faz|faça|gera|gere|estrutura|desenha)\b/i.test(m.trim()) && /\b(api|rotas?|endpoints?|crud|rest)\b/i.test(m)) return true;
+  return false;
+}
+
+function extrairDescricaoDeApi(message) {
+  if (!message) return "";
+  let p = message.replace(/^(por favor,?\s*)?(crie|criar|cria|monte|montar|monta|faça|faz|fazer|gere|gerar|gera|desenhe|desenhar|desenha|estruture|estruturar|estrutura|defina|definir|planeje|planejar|quero|preciso de|me faz|me manda)\s+(uma\s+|um\s+)?(api|apis|rest api|api rest|backend|servidor|web service|microserviço|microservico|estrutura de api|estrutura de apis)?\s*/i, "").trim();
+  p = p.replace(/^(sobre|para|de|do|da|com|que)\s+/i, "").trim();
+  p = p.replace(/\s{2,}/g, " ").trim();
+  return p || message.trim();
+}
+
+function openapiFromSpec(spec) {
+  const openapi = {
+    openapi: "3.0.3",
+    info: {
+      title: spec.titulo || "API gerada",
+      version: spec.versao || "1.0.0",
+      description: spec.descricao || spec.titulo || "API gerada pelo NicolasGPT",
+    },
+    servers: [{ url: spec.baseUrl || "https://api.exemplo.com/v1" }],
+    paths: {},
+  };
+  if (spec.autenticacao && spec.autenticacao !== "nenhuma") {
+    openapi.components = {
+      securitySchemes: {
+        bearerAuth: { type: "http", scheme: "bearer", bearerFormat: "JWT" },
+      },
+    };
+    openapi.security = [{ bearerAuth: [] }];
+  }
+  const paths = spec.paths || {};
+  const endpoints = Array.isArray(spec.endpoints) ? spec.endpoints : [];
+  function addPath(method, p, desc, params, reqBody, responses) {
+    if (!openapi.paths[p]) openapi.paths[p] = {};
+    const op = {
+      summary: desc || "",
+      parameters: (params || []).map((pr) => ({
+        name: pr.nome,
+        in: p.includes("{" + pr.nome + "}") ? "path" : "query",
+        required: Boolean(pr.obrigatorio),
+        schema: { type: pr.tipo || "string" },
+        description: pr.descricao || "",
+      })),
+      responses: {},
+    };
+    if (reqBody) {
+      op.requestBody = {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { type: "object", properties: reqBody },
+          },
+        },
+      };
+    }
+    const respObj = responses || { "200": "Sucesso" };
+    Object.keys(respObj).forEach((code) => {
+      op.responses[code] = { description: String(respObj[code]) };
+    });
+    openapi.paths[p][method.toLowerCase()] = op;
+  }
+  Object.keys(paths).forEach((p) => {
+    const item = paths[p];
+    if (Array.isArray(item)) {
+      item.forEach((ep) => addPath(ep.metodo || "get", p, ep.descricao, ep.parametros, ep.corpo, ep.respostas));
+    } else if (item && typeof item === "object") {
+      Object.keys(item).forEach((m) => {
+        const ep = item[m] || {};
+        addPath(m, p, ep.descricao || ep.summary, ep.parametros, ep.corpo, ep.respostas);
+      });
+    }
+  });
+  endpoints.forEach((ep) => {
+    const method = (ep.metodo || "GET").toUpperCase();
+    const p = ep.caminho || "/";
+    const params = ep.parametros || [];
+    const reqBody = (ep.corpo && typeof ep.corpo === "object") ? ep.corpo : null;
+    const responses = ep.respostas || { "200": "Sucesso" };
+    addPath(method, p, ep.descricao || ep.titulo, params, reqBody, responses);
+  });
+  return openapi;
+}
+
+async function gerarApiSpec(descricaoOriginal, message, user) {
+  const desc = extrairDescricaoDeApi(descricaoOriginal || message) || "API genérica";
+  const nomeUsuario = user && user.name ? user.name : "";
+  const system = `Você é um arquiteto de APIs REST. Sua tarefa é montar a estrutura completa de uma API a partir da descrição do usuário, em JSON puro, sem markdown, sem comentários.
+
+Formato exato do JSON:
+{
+  "titulo": "nome curto da API",
+  "descricao": "descrição de 1 a 2 frases do que a API faz",
+  "versao": "1.0.0",
+  "baseUrl": "https://api.exemplo.com/v1",
+  "autenticacao": "Bearer JWT" | "nenhuma" | "API Key",
+  "entidades": ["Usuário", "Produto", ...],
+  "endpoints": [
+    {
+      "metodo": "GET|POST|PUT|PATCH|DELETE",
+      "caminho": "/recurso/{id}",
+      "titulo": "título curto",
+      "descricao": "o que faz",
+      "parametros": [
+        { "nome": "id", "tipo": "string|integer|boolean", "obrigatorio": true, "descricao": "..." }
+      ],
+      "corpo": { "campo": "tipo ou exemplo" },
+      "respostas": {
+        "200": "descrição do retorno",
+        "400": "descrição do erro"
+      }
+    }
+  ]
+}
+
+Regras:
+- Gere de 4 a 10 endpoints cobrindo CRUD básico ou fluxos principais.
+- Use caminhos REST claros (/users, /users/{id}, /products, etc.).
+- Sempre inclua ao menos um endpoint de listagem (GET /recurso) e um de criação (POST /recurso).
+- Parâmetros de caminho devem aparecer entre {chaves} no caminho e como { nome, tipo, obrigatorio: true }.
+- Idioma: português brasileiro.
+- Devolva APENAS o JSON.`;
+
+  const userMsg = `Descrição: ${desc}\nPedido original: ${message || desc}`;
+
+  const modelos = [MODELO_TEXTO, ...MODELOS_VISAO];
+  let ultimoErro = "erro desconhecido";
+  for (const modelo of modelos) {
+    try {
+      const completion = await client.chat.completions.create({
+        model: modelo,
+        temperature: 0.4,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: userMsg },
+        ],
+      });
+      const raw = completion?.choices?.[0]?.message?.content;
+      const parsed = extrairJsonDeTexto(raw);
+      if (parsed && Array.isArray(parsed.endpoints) && parsed.endpoints.length) {
+        parsed.titulo = parsed.titulo || "API gerada";
+        parsed.descricao = parsed.descricao || desc;
+        parsed.baseUrl = parsed.baseUrl || "https://api.exemplo.com/v1";
+        parsed.versao = parsed.versao || "1.0.0";
+        parsed.entidades = Array.isArray(parsed.entidades) ? parsed.entidades : [];
+        parsed.endpoints = parsed.endpoints.slice(0, 20);
+        parsed.openapi = openapiFromSpec(parsed);
+        return parsed;
+      }
+      ultimoErro = "JSON inválido do modelo";
+    } catch (e) {
+      ultimoErro = e?.error?.message || e?.message || String(e);
+      console.error(`api modelo ${modelo} falhou:`, ultimoErro);
+    }
+  }
+  throw new Error("não consegui gerar a API: " + ultimoErro);
+}
+
 // ===== Helpers IA =====
 const MODELOS_VISAO = [
   "google/gemini-2.0-flash-exp:free",
@@ -582,6 +750,7 @@ app.get("/api/health", async (_req, res) => {
     supabaseConfigurado: Boolean(SUPABASE_URL && SUPABASE_SERVICE_KEY),
     leitorDeLinks: true,
     geradorDeApresentacoes: true,
+    geradorDeApis: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -647,6 +816,9 @@ Criação de sites:
 
 Apresentações:
 - Quando o usuário pedir apresentação/slides/deck, o backend já gera o deck estruturado em JSON e devolve pelo stream como player interativo. Você só complementa com uma frase curta explicando ou oferecendo ajustes.
+
+APIs:
+- Quando o usuário pedir API, endpoints, rotas ou estrutura de backend, o backend já gera a especificação estruturada (JSON + OpenAPI) e devolve pelo stream. Você só complementa com uma frase curta explicando ou oferecendo ajustes.
 
 Geração de vídeo / thumbnail:
 - Quando pedir vídeo, animação ou clipe, o backend gera cenas e player interativo. Você complementa com uma descrição curta do roteiro.
@@ -906,6 +1078,23 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   if (raciocinioAtivo) res.write(`data: ${JSON.stringify({ reasoningStart: true })}\n\n`);
 
   const siteAtivo = detectarPedidoDeSite(message);
+
+  const vaiGerarApi = !siteAtivo && !image && message && detectarPedidoDeApi(message) && !detectarPedidoDeSite(message);
+  if (vaiGerarApi) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Desenhando a estrutura da API..." })}\n\n`);
+      const apiSpec = await gerarApiSpec(message, message, reqUser);
+      const legenda = `API desenhada: ${apiSpec.titulo} — ${apiSpec.endpoints.length} endpoints. Autenticação: ${apiSpec.autenticacao || "nenhuma"}. A especificação OpenAPI também foi gerada para importar no Swagger/Postman.`;
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ apiSpec, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) {
+      console.error("erro gerarApiSpec:", e);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui desenhar a API agora. Tenta de novo com uma descrição um pouco mais específica." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    }
+  }
+
   const vaiGerarApresentacao = !siteAtivo && !image && message && detectarPedidoDeApresentacao(message);
   if (vaiGerarApresentacao) {
     try {
