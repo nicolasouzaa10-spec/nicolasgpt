@@ -28,6 +28,10 @@ app.use(express.json({ limit: "30mb" }));
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "..", "data");
 if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 
+if (process.env.NODE_ENV === "production" && !process.env.DATA_DIR) {
+  console.warn("AVISO: DATA_DIR não configurado em produção. No Render, configure um Persistent Disk em /var/data e defina DATA_DIR=/var/data, senão as contas somem a cada deploy/sleep.");
+}
+
 const USERS_FILE = path.join(DATA_DIR, "users.json");
 const CHATS_DIR = path.join(DATA_DIR, "chats");
 if (!fs.existsSync(CHATS_DIR)) fs.mkdirSync(CHATS_DIR, { recursive: true });
@@ -165,7 +169,7 @@ const MODELOS_VISAO = [
 const MODELO_TEXTO = process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat";
 
 app.get("/api/health", (_req, res) => {
-  res.json({ ok: true, provider: "openrouter", apiKeyConfigured: Boolean(apiKey), modeloTexto: MODELO_TEXTO, modelosVisao: MODELOS_VISAO, contasAtivas: users.length });
+  res.json({ ok: true, provider: "openrouter", apiKeyConfigured: Boolean(apiKey), modeloTexto: MODELO_TEXTO, modelosVisao: MODELOS_VISAO, contasAtivas: users.length, dataDir: DATA_DIR });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
 
