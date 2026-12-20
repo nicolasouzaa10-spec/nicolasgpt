@@ -111,7 +111,7 @@ function detectarMudancaDeAssunto(historico, mensagemAtual) {
   return similaridade < 0.1;
 }
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, videoAtivo) {
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior) {
   const base = `
 Você é o NicolasGPT.
 Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox, em análise/edição de imagens, criação de sites completos e geração de vídeo por IA.
@@ -183,11 +183,6 @@ Memória inteligente:
     blocoSite = `\n\nModo Criador de Sites ATIVADO automaticamente pelo pedido do usuário. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html, pronta para renderizar em iframe.`;
   }
 
-  let blocoVideo = "";
-  if (videoAtivo) {
-    blocoVideo = `\n\nModo Geração de Vídeo ATIVADO pelo usuário. O backend já gerou as cenas visuais e o player animado para a descrição. Complemente com uma legenda curta e direta em português do que foi criado.`;
-  }
-
   let blocoMudanca = "";
   if (mudouAssunto) {
     blocoMudanca = `\n\nATENÇÃO: o usuário parece ter mudado de assunto agora em relação ao contexto anterior. Trate como tópico novo, responda ao pedido atual sem arrastar o tema antigo (a não ser que ele peça).`;
@@ -196,7 +191,7 @@ Memória inteligente:
     }
   }
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite + blocoVideo + blocoMudanca;
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite + blocoMudanca;
 }
 
 function montarConteudoUsuario(message, image, historicoRecente) {
@@ -482,7 +477,7 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const siteAtivo = detectarPedidoDeSite(message);
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, false);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
@@ -522,8 +517,6 @@ app.post("/api/chat-stream", async (req, res) => {
   const personalidade = req.body?.personality || "tecnica";
   const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
   const usarPesquisa = Boolean(req.body?.search);
-  const forcarImagem = Boolean(req.body?.imagegen);
-  const forcarVideo = Boolean(req.body?.videogen);
   const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
   if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
@@ -544,7 +537,7 @@ app.post("/api/chat-stream", async (req, res) => {
   }
 
   const siteAtivo = detectarPedidoDeSite(message);
-  const vaiGerarVideo = !siteAtivo && !image && message && (forcarVideo || detectarPedidoDeVideo(message));
+  const vaiGerarVideo = !siteAtivo && !image && message && detectarPedidoDeVideo(message);
   if (vaiGerarVideo) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Gerando cenas do vídeo..." })}\n\n`);
@@ -591,7 +584,7 @@ app.post("/api/chat-stream", async (req, res) => {
     }
   }
 
-  const vaiGerarImagem = !siteAtivo && !image && message && (forcarImagem || detectarGeracaoImagem(message));
+  const vaiGerarImagem = !siteAtivo && !image && message && detectarGeracaoImagem(message);
   if (vaiGerarImagem) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Gerando imagem..." })}\n\n`);
@@ -650,7 +643,7 @@ app.post("/api/chat-stream", async (req, res) => {
     if (ultimoUser && ultimoUser.text) resumoAnterior = ultimoUser.text.slice(0, 120);
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, forcarVideo);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
