@@ -62,7 +62,6 @@
   .tool-toggle.active { background: rgba(74,222,128,0.16); border-color: rgba(74,222,128,0.6); color: #86efac; box-shadow: 0 0 0 1px rgba(74,222,128,0.2); }
   .tool-toggle.img-active { background: rgba(236,72,153,0.18); border-color: rgba(236,72,153,0.6); color: #f9a8d4; box-shadow: 0 0 0 1px rgba(236,72,153,0.25); }
   .tool-toggle.site-active { background: rgba(56,189,248,0.18); border-color: rgba(56,189,248,0.6); color: #7dd3fc; box-shadow: 0 0 0 1px rgba(56,189,248,0.25); }
-  .tool-toggle.video-active { background: rgba(168,85,247,0.2); border-color: rgba(168,85,247,0.65); color: #d8b4fe; box-shadow: 0 0 0 1px rgba(168,85,247,0.25); }
   #send { height: 50px; padding: 0 16px; border-radius: 16px; border: none; background: linear-gradient(135deg, #7b6cff, #38bdf8); color: #fff; font-size: 15px; font-weight: 700; cursor: pointer; transition: .2s; flex-shrink: 0; align-self: flex-end; box-shadow: 0 4px 18px rgba(86,130,255,0.3); }
   #send:hover { filter: brightness(1.08); }
   #send:disabled { opacity: 0.45; cursor: not-allowed; filter: none; box-shadow: none; }
@@ -98,23 +97,6 @@
   .site-modal-actions a, .site-modal-actions button { background: rgba(110,168,255,0.14); border: 1px solid rgba(110,168,255,0.4); color: #9fc6ff; padding: 6px 10px; border-radius: 8px; font-size: 12px; font-weight: 600; text-decoration: none; cursor: pointer; }
   .site-modal-body { flex: 1; background: #fff; position: relative; min-height: 300px; }
   .site-modal-body iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
-
-  /* Player de vídeo IA */
-  .video-card { margin-top: 10px; border: 1px solid rgba(168,85,247,0.4); border-radius: 14px; overflow: hidden; background: #080a10; max-width: 100%; }
-  .video-stage { position: relative; width: 100%; aspect-ratio: 16/9; background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; }
-  .video-frame { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; transition: opacity .8s ease, transform 3.4s linear; transform: scale(1.04); }
-  .video-frame.active { opacity: 1; z-index: 2; }
-  .video-frame.mov-zoomIn.active { transform: scale(1.16); }
-  .video-frame.mov-zoomOut.active { transform: scale(1.02); }
-  .video-frame.mov-panRight.active { transform: scale(1.12) translateX(-3%); }
-  .video-frame.mov-panLeft.active { transform: scale(1.12) translateX(3%); }
-  .video-overlay-title { position: absolute; left: 10px; bottom: 10px; z-index: 5; background: rgba(0,0,0,0.55); padding: 4px 10px; border-radius: 8px; font-size: 12px; color: #eee; }
-  .video-controls { display: flex; align-items: center; gap: 8px; padding: 8px 10px; background: #0d1018; border-top: 1px solid rgba(255,255,255,0.07); }
-  .video-btn { background: rgba(168,85,247,0.18); border: 1px solid rgba(168,85,247,0.5); color: #d8b4fe; border-radius: 8px; padding: 6px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
-  .video-btn:hover { background: rgba(168,85,247,0.3); }
-  .video-progress { flex: 1; height: 5px; background: rgba(255,255,255,0.12); border-radius: 4px; overflow: hidden; }
-  .video-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #a855f7, #38bdf8); transition: width .2s linear; }
-  .video-time { font-size: 11px; color: #8c94ab; min-width: 40px; text-align: right; font-variant-numeric: tabular-nums; }
 
   .topic-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #6ea8ff; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
   .topic-divider::before, .topic-divider::after { content: ""; flex: 1; height: 1px; background: rgba(110,168,255,0.25); }
@@ -198,9 +180,6 @@
       </button>
       <button class="tool-toggle" id="sitegenToggle" title="Ativar/desativar criador de sites">
         <span>&lt;/&gt;</span><span>Site</span>
-      </button>
-      <button class="tool-toggle" id="videogenToggle" title="Ativar/desativar gerador de vídeo IA">
-        <span>🎬</span><span>Vídeo</span>
       </button>
       <button id="send">Enviar</button>
     </div>
@@ -300,7 +279,6 @@ const memoryAddBtn = document.getElementById('memoryAddBtn');
 const searchToggle = document.getElementById('searchToggle');
 const imagegenToggle = document.getElementById('imagegenToggle');
 const sitegenToggle = document.getElementById('sitegenToggle');
-const videogenToggle = document.getElementById('videogenToggle');
 const siteModal = document.getElementById('siteModal');
 const siteModalClose = document.getElementById('siteModalClose');
 const sitePreviewFrame = document.getElementById('sitePreviewFrame');
@@ -312,7 +290,6 @@ let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica'
 let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
 let gerarImagemAtiva = localStorage.getItem('nicolasgpt_imagegen') === '1';
 let criarSiteAtivo = localStorage.getItem('nicolasgpt_sitegen') === '1';
-let gerarVideoAtivo = localStorage.getItem('nicolasgpt_videogen') === '1';
 
 function aplicarEstadoPesquisa() {
   searchToggle.classList.toggle('active', pesquisaAtiva);
@@ -349,128 +326,6 @@ sitegenToggle.onclick = function() {
   localStorage.setItem('nicolasgpt_sitegen', criarSiteAtivo ? '1' : '0');
   aplicarEstadoSite();
 };
-
-function aplicarEstadoVideo() {
-  videogenToggle.classList.toggle('video-active', gerarVideoAtivo);
-  videogenToggle.title = gerarVideoAtivo ? 'Gerador de vídeo ligado (clique para desligar)' : 'Gerador de vídeo desligado (clique para ligar)';
-}
-aplicarEstadoVideo();
-
-videogenToggle.onclick = function() {
-  gerarVideoAtivo = !gerarVideoAtivo;
-  localStorage.setItem('nicolasgpt_videogen', gerarVideoAtivo ? '1' : '0');
-  aplicarEstadoVideo();
-};
-
-// ===== Player de vídeo IA =====
-function montarPlayerVideo(videoData) {
-  const card = document.createElement('div');
-  card.className = 'video-card';
-
-  const stage = document.createElement('div');
-  stage.className = 'video-stage';
-
-  const cenas = videoData.cenas || [];
-  const frames = [];
-  cenas.forEach(function(c, idx) {
-    const img = document.createElement('img');
-    img.className = 'video-frame mov-' + (c.movimento || 'zoomIn');
-    img.src = c.url;
-    img.alt = c.legenda || ('Cena ' + (idx + 1));
-    stage.appendChild(img);
-    frames.push(img);
-  });
-
-  const tituloOverlay = document.createElement('div');
-  tituloOverlay.className = 'video-overlay-title';
-  tituloOverlay.textContent = videoData.titulo || 'Vídeo gerado por IA';
-  stage.appendChild(tituloOverlay);
-
-  const controls = document.createElement('div');
-  controls.className = 'video-controls';
-
-  const playBtn = document.createElement('button');
-  playBtn.className = 'video-btn';
-  playBtn.textContent = '▶ Play';
-
-  const progress = document.createElement('div');
-  progress.className = 'video-progress';
-  const fill = document.createElement('div');
-  fill.className = 'video-progress-fill';
-  progress.appendChild(fill);
-
-  const timeLabel = document.createElement('span');
-  timeLabel.className = 'video-time';
-  timeLabel.textContent = '0s';
-
-  controls.appendChild(playBtn);
-  controls.appendChild(progress);
-  controls.appendChild(timeLabel);
-
-  card.appendChild(stage);
-  card.appendChild(controls);
-
-  let playing = false;
-  let idxAtual = 0;
-  let tempoTotal = 0;
-  let timer = null;
-  let raf = null;
-  let inicioCena = 0;
-  const duracaoPadrao = 3.2;
-
-  function mostrarCena(i) {
-    frames.forEach(function(f, idx) {
-      f.classList.toggle('active', idx === i);
-    });
-  }
-
-  function tick() {
-    if (!playing) return;
-    const agora = performance.now();
-    const dur = ((cenas[idxAtual] && cenas[idxAtual].duracao) || duracaoPadrao) * 1000;
-    const decorrido = agora - inicioCena;
-    const totalMs = (videoData.duracaoTotal || cenas.length * duracaoPadrao) * 1000;
-    const globalDecorrido = idxAtual * duracaoPadrao * 1000 + Math.min(decorrido, dur);
-    const pct = Math.min(100, (globalDecorrido / totalMs) * 100);
-    fill.style.width = pct + '%';
-    timeLabel.textContent = Math.min(Math.round(videoData.duracaoTotal || cenas.length * duracaoPadrao), Math.floor(globalDecorrido / 1000)) + 's';
-
-    if (decorrido >= dur) {
-      idxAtual++;
-      if (idxAtual >= frames.length) {
-        playing = false;
-        playBtn.textContent = '↻ Repetir';
-        fill.style.width = '100%';
-        return;
-      }
-      mostrarCena(idxAtual);
-      inicioCena = performance.now();
-    }
-    raf = requestAnimationFrame(tick);
-  }
-
-  playBtn.onclick = function() {
-    if (playing) {
-      playing = false;
-      playBtn.textContent = '▶ Continuar';
-      cancelAnimationFrame(raf);
-      return;
-    }
-    if (idxAtual >= frames.length) {
-      idxAtual = 0;
-      fill.style.width = '0%';
-      mostrarCena(0);
-    }
-    playing = true;
-    playBtn.textContent = '⏸ Pausar';
-    inicioCena = performance.now();
-    mostrarCena(idxAtual);
-    raf = requestAnimationFrame(tick);
-  };
-
-  mostrarCena(0);
-  return card;
-}
 
 // ===== Prévia de site =====
 let blobsParaRevogar = [];
@@ -707,9 +562,6 @@ function abrirConversa(id) {
           dl.textContent = '⬇️ Baixar imagem';
           dl.className = 'download-img-btn';
           contentEl.appendChild(dl);
-        }
-        if (m.videoData) {
-          contentEl.appendChild(montarPlayerVideo(m.videoData));
         }
         if (m.sources && m.sources.length) {
           const fb = renderFontes(m.sources);
@@ -1040,7 +892,6 @@ async function enviar() {
     search: pesquisaAtiva,
     imagegen: gerarImagemAtiva,
     sitegen: criarSiteAtivo,
-    videogen: gerarVideoAtivo,
     history: historicoParaEnvio
   };
 
@@ -1076,7 +927,6 @@ async function enviar() {
   let recebeuAlgo = false;
   let ultimoHtmlRender = '';
   let imagemGerada = null;
-  let videoGerado = null;
   let sourcesRecebidas = [];
   let topicChanged = false;
 
@@ -1170,12 +1020,6 @@ async function enviar() {
             contentEl.appendChild(dl);
             chat.scrollTop = chat.scrollHeight;
           }
-          if (j.video) {
-            recebeuAlgo = true;
-            videoGerado = j.video;
-            contentEl.appendChild(montarPlayerVideo(videoGerado));
-            chat.scrollTop = chat.scrollHeight;
-          }
           if (j.error) {
             contentEl.innerHTML = '<span style="color:#ff8a8a">deu erro: ' + escapeHtml(j.error) + '</span>';
           }
@@ -1210,9 +1054,6 @@ async function enviar() {
         dl.className = 'download-img-btn';
         contentEl.appendChild(dl);
       }
-      if (videoGerado) {
-        contentEl.appendChild(montarPlayerVideo(videoGerado));
-      }
       const fb = renderFontes(sourcesRecebidas);
       if (fb) contentEl.appendChild(fb);
 
@@ -1232,13 +1073,12 @@ async function enviar() {
       }
     }
 
-    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : textoLimpo);
-    if (textoFinal || imagemGerada || videoGerado) {
+    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : textoLimpo;
+    if (textoFinal || imagemGerada) {
       salvarMensagemNaConversa(conv, {
         role: 'bot',
         text: textoFinal,
         imageDataUrl: imagemGerada || null,
-        videoData: videoGerado || null,
         sources: sourcesRecebidas,
         topicBreak: topicChanged,
         ts: Date.now()
