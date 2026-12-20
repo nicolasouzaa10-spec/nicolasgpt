@@ -166,6 +166,28 @@
   .memory-footer input { flex: 1; background: #0c0f18; border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 9px 11px; color: #eef1f7; font-size: 13px; outline: none; }
   .memory-footer input:focus { border-color: rgba(110,168,255,0.55); }
   .memory-footer button { background: linear-gradient(135deg, #7b6cff, #38bdf8); border: none; color: white; border-radius: 10px; padding: 0 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }
+
+  /* Modal de conta e perfil */
+  .account-modal { position: fixed; inset: 0; background: rgba(0,0,0,0.8); z-index: 180; display: none; align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(5px); }
+  .account-modal.show { display: flex; }
+  .account-box { background: #111420; border: 1px solid rgba(110,168,255,0.4); border-radius: 18px; width: 100%; max-width: 400px; max-height: 88vh; display: flex; flex-direction: column; overflow: hidden; }
+  .account-head { padding: 14px 16px; border-bottom: 1px solid rgba(255,255,255,0.07); display: flex; align-items: center; justify-content: space-between; }
+  .account-head h3 { font-size: 16px; color: #9fc6ff; font-weight: 700; }
+  .account-tabs { display: flex; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .account-tab { flex: 1; background: transparent; border: none; color: #8c94ab; padding: 10px; font-weight: 600; font-size: 13px; cursor: pointer; border-bottom: 2px solid transparent; }
+  .account-tab.active { color: #9fc6ff; border-bottom-color: #6ea8ff; }
+  .account-body { padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+  .account-body input, .account-body textarea { width: 100%; background: #0c0f18; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; padding: 10px 12px; color: #eef1f7; font: inherit; font-size: 14px; outline: none; }
+  .account-body input:focus, .account-body textarea:focus { border-color: rgba(110,168,255,0.55); }
+  .account-body button.primary { background: linear-gradient(135deg, #7b6cff, #38bdf8); border: none; color: #fff; border-radius: 10px; padding: 11px; font-weight: 700; font-size: 14px; cursor: pointer; }
+  .account-body button.secondary { background: rgba(255,80,80,0.14); border: 1px solid rgba(255,80,80,0.35); color: #ff8a8a; border-radius: 10px; padding: 9px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .account-msg { font-size: 12.5px; text-align: center; min-height: 18px; }
+  .account-msg.error { color: #ff8a8a; }
+  .account-msg.ok { color: #86efac; }
+  .profile-avatar { width: 64px; height: 64px; border-radius: 50%; background: #1c2238; border: 2px solid rgba(110,168,255,0.45); display: grid; place-items: center; font-size: 24px; color: #8bb8ff; margin: 0 auto; overflow: hidden; }
+  .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+  .profile-name { text-align: center; font-weight: 700; font-size: 16px; margin-top: 4px; }
+  .profile-email { text-align: center; font-size: 12px; color: #7c8499; }
 </style>
 </head>
 <body>
@@ -177,6 +199,7 @@
     </div>
     <div class="header-actions">
       <span class="status-dot" id="statusDot" title="conexão"></span>
+      <button class="icon-btn" id="accountBtn" title="Conta e perfil">👤</button>
       <button class="icon-btn" id="memoryBtn" title="Memória inteligente">🧠</button>
       <button class="icon-btn" id="historyBtn" title="Histórico de conversas">☰</button>
     </div>
@@ -238,6 +261,20 @@
       <input id="memoryInput" placeholder="Adicionar memória manual...">
       <button id="memoryAddBtn">Adicionar</button>
     </div>
+  </div>
+</div>
+
+<div class="account-modal" id="accountModal">
+  <div class="account-box">
+    <div class="account-head">
+      <h3 id="accountTitle">Entrar na conta</h3>
+      <button class="gallery-close" id="accountClose">✕</button>
+    </div>
+    <div class="account-tabs" id="accountTabs">
+      <button class="account-tab active" data-tab="login">Entrar</button>
+      <button class="account-tab" data-tab="register">Criar conta</button>
+    </div>
+    <div class="account-body" id="accountBody"></div>
   </div>
 </div>
 
@@ -310,6 +347,12 @@ const siteModalClose = document.getElementById('siteModalClose');
 const sitePreviewFrame = document.getElementById('sitePreviewFrame');
 const siteOpenNewTab = document.getElementById('siteOpenNewTab');
 const siteDownloadHtml = document.getElementById('siteDownloadHtml');
+const accountBtn = document.getElementById('accountBtn');
+const accountModal = document.getElementById('accountModal');
+const accountClose = document.getElementById('accountClose');
+const accountTabs = document.getElementById('accountTabs');
+const accountBody = document.getElementById('accountBody');
+const accountTitle = document.getElementById('accountTitle');
 
 let imagemAnexada = null;
 let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica';
@@ -317,6 +360,304 @@ let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
 let enviando = false;
 let abortControllerAtual = null;
 
+// ===== Conta e sincronização =====
+const TOKEN_KEY = 'nicolasgpt_token';
+let tokenAtual = localStorage.getItem(TOKEN_KEY) || null;
+let usuarioAtual = null;
+let contaTabAtiva = 'login';
+
+async function apiComAuth(url, options) {
+  const opts = Object.assign({}, options || {});
+  opts.headers = Object.assign({ "Content-Type": "application/json" }, opts.headers || {});
+  if (tokenAtual) opts.headers["Authorization"] = "Bearer " + tokenAtual;
+  return await fetch(url, opts);
+}
+
+async function sincronizarParaServidor() {
+  if (!tokenAtual) return;
+  try {
+    await apiComAuth("/api/sync/chats", {
+      method: "PUT",
+      body: JSON.stringify({ chats: historico })
+    });
+  } catch (e) { console.error("erro sync upload:", e); }
+}
+
+async function puxarDoServidor() {
+  if (!tokenAtual) return;
+  try {
+    const r = await apiComAuth("/api/sync/chats", { method: "GET" });
+    if (!r.ok) return;
+    const data = await r.json();
+    if (Array.isArray(data.chats)) {
+      historico = data.chats;
+      salvarHistoricoLista(historico);
+      renderHistoryList();
+    }
+  } catch (e) { console.error("erro sync download:", e); }
+}
+
+async function verificarSessao() {
+  if (!tokenAtual) {
+    atualizarIconeConta();
+    return;
+  }
+  try {
+    const r = await apiComAuth("/api/auth/me", { method: "GET" });
+    if (r.ok) {
+      const data = await r.json();
+      usuarioAtual = data.user;
+      atualizarIconeConta();
+      await puxarDoServidor();
+      if (conversaAtualId) {
+        const conv = historico.find(function(c) { return c.id === conversaAtualId; });
+        if (conv && conv.messages.length) abrirConversa(conversaAtualId);
+      }
+    } else {
+      tokenAtual = null;
+      localStorage.removeItem(TOKEN_KEY);
+      usuarioAtual = null;
+      atualizarIconeConta();
+    }
+  } catch (e) { console.error("erro verificar sessao:", e); }
+}
+
+function atualizarIconeConta() {
+  if (usuarioAtual) {
+    accountBtn.textContent = "👤";
+    accountBtn.title = usuarioAtual.name + " (conta ativa)";
+    accountBtn.style.borderColor = "rgba(74,222,128,0.65)";
+  } else {
+    accountBtn.textContent = "👤";
+    accountBtn.title = "Entrar / criar conta";
+    accountBtn.style.borderColor = "rgba(255,255,255,0.09)";
+  }
+}
+
+function abrirModalConta() {
+  accountModal.classList.add('show');
+  renderAccountBody();
+}
+function fecharModalConta() {
+  accountModal.classList.remove('show');
+}
+
+accountBtn.onclick = abrirModalConta;
+accountClose.onclick = fecharModalConta;
+accountModal.addEventListener('click', function(e) {
+  if (e.target === accountModal) fecharModalConta();
+});
+
+accountTabs.addEventListener('click', function(e) {
+  const tab = e.target.closest('.account-tab');
+  if (!tab) return;
+  contaTabAtiva = tab.dataset.tab;
+  accountTabs.querySelectorAll('.account-tab').forEach(function(t) {
+    t.classList.toggle('active', t.dataset.tab === contaTabAtiva);
+  });
+  renderAccountBody();
+});
+
+function renderAccountBody() {
+  accountBody.innerHTML = '';
+
+  if (usuarioAtual) {
+    accountTitle.textContent = "Minha conta";
+    accountTabs.style.display = 'none';
+
+    const avatar = document.createElement('div');
+    avatar.className = 'profile-avatar';
+    if (usuarioAtual.avatar) {
+      const img = document.createElement('img');
+      img.src = usuarioAtual.avatar;
+      avatar.appendChild(img);
+    } else {
+      avatar.textContent = (usuarioAtual.name || '?').slice(0, 1).toUpperCase();
+    }
+    accountBody.appendChild(avatar);
+
+    const nome = document.createElement('div');
+    nome.className = 'profile-name';
+    nome.textContent = usuarioAtual.name;
+    accountBody.appendChild(nome);
+
+    const email = document.createElement('div');
+    email.className = 'profile-email';
+    email.textContent = usuarioAtual.email;
+    accountBody.appendChild(email);
+
+    const inputName = document.createElement('input');
+    inputName.placeholder = 'Seu nome';
+    inputName.value = usuarioAtual.name || '';
+    accountBody.appendChild(inputName);
+
+    const inputBio = document.createElement('textarea');
+    inputBio.placeholder = 'Bio curta...';
+    inputBio.value = usuarioAtual.bio || '';
+    inputBio.rows = 2;
+    accountBody.appendChild(inputBio);
+
+    const btnSalvar = document.createElement('button');
+    btnSalvar.className = 'primary';
+    btnSalvar.textContent = 'Salvar perfil';
+    accountBody.appendChild(btnSalvar);
+
+    const btnSync = document.createElement('button');
+    btnSync.className = 'primary';
+    btnSync.style.background = 'rgba(74,222,128,0.18)';
+    btnSync.style.border = '1px solid rgba(74,222,128,0.5)';
+    btnSync.style.color = '#86efac';
+    btnSync.textContent = 'Sincronizar conversas agora';
+    accountBody.appendChild(btnSync);
+
+    const btnSair = document.createElement('button');
+    btnSair.className = 'secondary';
+    btnSair.textContent = 'Sair da conta';
+    accountBody.appendChild(btnSair);
+
+    const msg = document.createElement('div');
+    msg.className = 'account-msg';
+    accountBody.appendChild(msg);
+
+    btnSalvar.onclick = async function() {
+      msg.textContent = 'Salvando...';
+      msg.className = 'account-msg';
+      const r = await apiComAuth("/api/auth/profile", {
+        method: "PUT",
+        body: JSON.stringify({ name: inputName.value, bio: inputBio.value })
+      });
+      const data = await r.json();
+      if (r.ok && data.user) {
+        usuarioAtual = data.user;
+        msg.textContent = 'Perfil salvo.';
+        msg.className = 'account-msg ok';
+        renderAccountBody();
+      } else {
+        msg.textContent = data.error || 'erro ao salvar';
+        msg.className = 'account-msg error';
+      }
+    };
+
+    btnSync.onclick = async function() {
+      msg.textContent = 'Enviando conversas...';
+      msg.className = 'account-msg';
+      await sincronizarParaServidor();
+      await puxarDoServidor();
+      msg.textContent = 'Conversas sincronizadas.';
+      msg.className = 'account-msg ok';
+    };
+
+    btnSair.onclick = function() {
+      tokenAtual = null;
+      usuarioAtual = null;
+      localStorage.removeItem(TOKEN_KEY);
+      atualizarIconeConta();
+      fecharModalConta();
+    };
+
+    return;
+  }
+
+  accountTabs.style.display = 'flex';
+  accountTitle.textContent = contaTabAtiva === 'login' ? 'Entrar na conta' : 'Criar conta';
+
+  if (contaTabAtiva === 'login') {
+    const inputEmail = document.createElement('input');
+    inputEmail.type = 'email';
+    inputEmail.placeholder = 'Email';
+    const inputSenha = document.createElement('input');
+    inputSenha.type = 'password';
+    inputSenha.placeholder = 'Senha';
+    const btn = document.createElement('button');
+    btn.className = 'primary';
+    btn.textContent = 'Entrar';
+    const msg = document.createElement('div');
+    msg.className = 'account-msg';
+
+    btn.onclick = async function() {
+      msg.textContent = 'Entrando...';
+      msg.className = 'account-msg';
+      const r = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: inputEmail.value, password: inputSenha.value })
+      });
+      const data = await r.json();
+      if (r.ok && data.token) {
+        tokenAtual = data.token;
+        usuarioAtual = data.user;
+        localStorage.setItem(TOKEN_KEY, tokenAtual);
+        atualizarIconeConta();
+        await puxarDoServidor();
+        fecharModalConta();
+      } else {
+        msg.textContent = data.error || 'erro ao entrar';
+        msg.className = 'account-msg error';
+      }
+    };
+
+    accountBody.appendChild(inputEmail);
+    accountBody.appendChild(inputSenha);
+    accountBody.appendChild(btn);
+    accountBody.appendChild(msg);
+    return;
+  }
+
+  const inputName = document.createElement('input');
+  inputName.placeholder = 'Nome';
+  const inputEmail = document.createElement('input');
+  inputEmail.type = 'email';
+  inputEmail.placeholder = 'Email';
+  const inputSenha = document.createElement('input');
+  inputSenha.type = 'password';
+  inputSenha.placeholder = 'Senha (mín. 4 caracteres)';
+  const btn = document.createElement('button');
+  btn.className = 'primary';
+  btn.textContent = 'Criar conta';
+  const msg = document.createElement('div');
+  msg.className = 'account-msg';
+
+  btn.onclick = async function() {
+    msg.textContent = 'Criando conta...';
+    msg.className = 'account-msg';
+    const r = await fetch("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: inputName.value,
+        email: inputEmail.value,
+        password: inputSenha.value
+      })
+    });
+    const data = await r.json();
+    if (r.ok && data.token) {
+      tokenAtual = data.token;
+      usuarioAtual = data.user;
+      localStorage.setItem(TOKEN_KEY, tokenAtual);
+      atualizarIconeConta();
+      await sincronizarParaServidor();
+      fecharModalConta();
+    } else {
+      msg.textContent = data.error || 'erro ao criar conta';
+      msg.className = 'account-msg error';
+    }
+  };
+
+  accountBody.appendChild(inputName);
+  accountBody.appendChild(inputEmail);
+  accountBody.appendChild(inputSenha);
+  accountBody.appendChild(btn);
+  accountBody.appendChild(msg);
+}
+
+// Intercepta o salvamento local pra empurrar pro servidor se tiver logado
+const salvarHistoricoListaOriginal = salvarHistoricoLista;
+salvarHistoricoLista = function(lista) {
+  salvarHistoricoListaOriginal(lista);
+  if (tokenAtual) sincronizarParaServidor();
+};
+
+// ===== Resto do app =====
 function aplicarEstadoPesquisa() {
   searchToggle.classList.toggle('active', pesquisaAtiva);
   searchToggle.title = pesquisaAtiva ? 'Pesquisa ligada (clique para desligar)' : 'Pesquisa desligada (clique para ligar)';
@@ -347,14 +688,11 @@ function interromperGeracao() {
   }
 }
 
-// ===== Player de vídeo IA =====
 function montarPlayerVideo(videoData) {
   const card = document.createElement('div');
   card.className = 'video-card';
-
   const stage = document.createElement('div');
   stage.className = 'video-stage';
-
   const cenas = videoData.cenas || [];
   const frames = [];
   cenas.forEach(function(c, idx) {
@@ -365,33 +703,26 @@ function montarPlayerVideo(videoData) {
     stage.appendChild(img);
     frames.push(img);
   });
-
   const tituloOverlay = document.createElement('div');
   tituloOverlay.className = 'video-overlay-title';
   tituloOverlay.textContent = videoData.titulo || 'Vídeo gerado por IA';
   stage.appendChild(tituloOverlay);
-
   const controls = document.createElement('div');
   controls.className = 'video-controls';
-
   const playBtn = document.createElement('button');
   playBtn.className = 'video-btn';
   playBtn.textContent = '▶ Play';
-
   const progress = document.createElement('div');
   progress.className = 'video-progress';
   const fill = document.createElement('div');
   fill.className = 'video-progress-fill';
   progress.appendChild(fill);
-
   const timeLabel = document.createElement('span');
   timeLabel.className = 'video-time';
   timeLabel.textContent = '0s';
-
   controls.appendChild(playBtn);
   controls.appendChild(progress);
   controls.appendChild(timeLabel);
-
   card.appendChild(stage);
   card.appendChild(controls);
 
@@ -402,11 +733,8 @@ function montarPlayerVideo(videoData) {
   const duracaoPadrao = 3.2;
 
   function mostrarCena(i) {
-    frames.forEach(function(f, idx) {
-      f.classList.toggle('active', idx === i);
-    });
+    frames.forEach(function(f, idx) { f.classList.toggle('active', idx === i); });
   }
-
   function tick() {
     if (!playing) return;
     const agora = performance.now();
@@ -417,7 +745,6 @@ function montarPlayerVideo(videoData) {
     const pct = Math.min(100, (globalDecorrido / totalMs) * 100);
     fill.style.width = pct + '%';
     timeLabel.textContent = Math.min(Math.round(videoData.duracaoTotal || cenas.length * duracaoPadrao), Math.floor(globalDecorrido / 1000)) + 's';
-
     if (decorrido >= dur) {
       idxAtual++;
       if (idxAtual >= frames.length) {
@@ -431,7 +758,6 @@ function montarPlayerVideo(videoData) {
     }
     raf = requestAnimationFrame(tick);
   }
-
   playBtn.onclick = function() {
     if (playing) {
       playing = false;
@@ -450,21 +776,16 @@ function montarPlayerVideo(videoData) {
     mostrarCena(idxAtual);
     raf = requestAnimationFrame(tick);
   };
-
   mostrarCena(0);
   return card;
 }
 
-// ===== Prévia de site =====
 let blobsParaRevogar = [];
-
 function abrirPreviaSite(htmlCode) {
   const html = (htmlCode && (htmlCode.trim().startsWith("<!DOCTYPE") || /^\s*<html/i.test(htmlCode)))
     ? htmlCode
     : '<!DOCTYPE html><html><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"></head><body>' + (htmlCode || '') + '</body></html>';
-
   sitePreviewFrame.srcdoc = html;
-
   try {
     const blob = new Blob([html], { type: "text/html;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -472,10 +793,8 @@ function abrirPreviaSite(htmlCode) {
     siteOpenNewTab.href = url;
     siteDownloadHtml.href = url;
   } catch (e) {}
-
   siteModal.classList.add('show');
 }
-
 siteModalClose.onclick = function() {
   siteModal.classList.remove('show');
   sitePreviewFrame.srcdoc = "";
@@ -487,10 +806,8 @@ siteModal.addEventListener('click', function(e) {
   }
 });
 
-// ===== Memória Inteligente =====
 const MEMORY_KEY = 'nicolasgpt_memories_v1';
 let memorias = carregarMemorias();
-
 function carregarMemorias() {
   try {
     const raw = localStorage.getItem(MEMORY_KEY);
@@ -568,7 +885,6 @@ function extrairMemoriasDoTexto(texto) {
   });
   return { limpo: limpo.replace(/\n{3,}/g, "\n\n").trim(), novas };
 }
-
 function extrairPensamentoDoTexto(texto) {
   if (!texto) return { limpo: texto || "", pensamento: "" };
   const regex = /\[PENSAMENTO:\s*([\s\S]*?)\]/i;
@@ -579,10 +895,8 @@ function extrairPensamentoDoTexto(texto) {
   return { limpo, pensamento };
 }
 
-// ===== Histórico =====
 const HISTORY_KEY = 'nicolasgpt_history_v1';
 const ACTIVE_CHAT_KEY = 'nicolasgpt_active_chat_v1';
-
 function carregarHistorico() {
   try {
     const raw = localStorage.getItem(HISTORY_KEY);
@@ -593,7 +907,6 @@ function carregarHistorico() {
 function salvarHistoricoLista(lista) {
   try { localStorage.setItem(HISTORY_KEY, JSON.stringify(lista)); } catch (e) {}
 }
-
 let historico = carregarHistorico();
 let conversaAtualId = localStorage.getItem(ACTIVE_CHAT_KEY) || null;
 
@@ -651,7 +964,6 @@ function renderFontes(sources) {
   });
   return box;
 }
-
 function montarBlocoPensamento(pensamento) {
   const box = document.createElement('div');
   box.className = 'reasoning-box';
@@ -677,7 +989,6 @@ function criarBolhaUsuario(m, msgIndex) {
   div.className = 'msg user';
   const wrap = document.createElement('div');
   wrap.className = 'bubble-wrap';
-
   function renderizarVisual() {
     wrap.innerHTML = '';
     const bubble = document.createElement('div');
@@ -694,21 +1005,17 @@ function criarBolhaUsuario(m, msgIndex) {
       bubble.appendChild(span);
     }
     wrap.appendChild(bubble);
-
     const acoes = document.createElement('div');
     acoes.style.display = 'flex';
     acoes.style.alignItems = 'center';
     acoes.style.gap = '8px';
-
     const editCount = m.editCount || 0;
-
     if (editCount > 0) {
       const meta = document.createElement('span');
       meta.className = 'edit-meta';
       meta.textContent = 'editada ' + editCount + '/5';
       acoes.appendChild(meta);
     }
-
     const btnEdit = document.createElement('button');
     btnEdit.className = 'edit-btn';
     btnEdit.textContent = '✎ Editar';
@@ -726,7 +1033,6 @@ function criarBolhaUsuario(m, msgIndex) {
     acoes.appendChild(btnEdit);
     wrap.appendChild(acoes);
   }
-
   function abrirEdicao() {
     wrap.innerHTML = '';
     const box = document.createElement('div');
@@ -734,14 +1040,12 @@ function criarBolhaUsuario(m, msgIndex) {
     const ta = document.createElement('textarea');
     ta.value = m.text || '';
     box.appendChild(ta);
-
     const actions = document.createElement('div');
     actions.className = 'edit-actions';
     const btnCancel = document.createElement('button');
     btnCancel.className = 'cancel';
     btnCancel.textContent = 'Cancelar';
     btnCancel.onclick = renderizarVisual;
-
     const btnSave = document.createElement('button');
     btnSave.className = 'save';
     btnSave.textContent = 'Salvar e reenviar';
@@ -758,14 +1062,12 @@ function criarBolhaUsuario(m, msgIndex) {
       if (!novoTexto) return;
       reenviarMensagemEditada(m, msgIndex, novoTexto);
     };
-
     actions.appendChild(btnCancel);
     actions.appendChild(btnSave);
     box.appendChild(actions);
     wrap.appendChild(box);
     ta.focus();
   }
-
   renderizarVisual();
   div.appendChild(wrap);
   return div;
@@ -776,9 +1078,7 @@ function recriarMensagemBot(m) {
   div.className = 'msg bot';
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
-  if (m.pensamento) {
-    bubble.appendChild(montarBlocoPensamento(m.pensamento));
-  }
+  if (m.pensamento) bubble.appendChild(montarBlocoPensamento(m.pensamento));
   bubble.innerHTML += '<div class="content"></div>';
   const contentEl = bubble.querySelector('.content');
   aplicarRender(contentEl, m.text || '');
@@ -796,9 +1096,7 @@ function recriarMensagemBot(m) {
     dl.className = 'download-img-btn';
     contentEl.appendChild(dl);
   }
-  if (m.videoData) {
-    contentEl.appendChild(montarPlayerVideo(m.videoData));
-  }
+  if (m.videoData) contentEl.appendChild(montarPlayerVideo(m.videoData));
   if (m.sources && m.sources.length) {
     const fb = renderFontes(m.sources);
     if (fb) contentEl.appendChild(fb);
@@ -829,11 +1127,8 @@ function abrirConversa(id) {
         div.textContent = 'novo assunto';
         chat.appendChild(div);
       }
-      if (m.role === 'user') {
-        chat.appendChild(criarBolhaUsuario(m, idx));
-      } else {
-        chat.appendChild(recriarMensagemBot(m));
-      }
+      if (m.role === 'user') chat.appendChild(criarBolhaUsuario(m, idx));
+      else chat.appendChild(recriarMensagemBot(m));
     });
   }
   fecharDrawer();
@@ -849,9 +1144,7 @@ function renderHistoryList() {
     historyList.appendChild(e);
     return;
   }
-  historico
-    .slice()
-    .sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); })
+  historico.slice().sort(function(a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); })
     .forEach(function(c) {
       const item = document.createElement('div');
       item.className = 'history-item' + (c.id === conversaAtualId ? ' active' : '');
@@ -880,7 +1173,6 @@ function fecharDrawer() {
   historyDrawer.classList.remove('show');
   historyOverlay.classList.remove('show');
 }
-
 historyBtn.onclick = abrirDrawer;
 historyClose.onclick = fecharDrawer;
 historyOverlay.onclick = fecharDrawer;
@@ -900,16 +1192,15 @@ clearHistoryBtn.onclick = function() {
   localStorage.removeItem(ACTIVE_CHAT_KEY);
   chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
   renderHistoryList();
+  if (tokenAtual) sincronizarParaServidor();
 };
 
-// ===== Personalidade =====
 function aplicarPersonaAtiva() {
   personaBar.querySelectorAll('.persona-btn').forEach(function(btn) {
     btn.classList.toggle('active', btn.dataset.persona === personalidadeAtual);
   });
 }
 aplicarPersonaAtiva();
-
 personaBar.addEventListener('click', function(e) {
   const btn = e.target.closest('.persona-btn');
   if (!btn) return;
@@ -918,7 +1209,6 @@ personaBar.addEventListener('click', function(e) {
   aplicarPersonaAtiva();
 });
 
-// ===== Copiar e render =====
 function copiarTexto(texto, btn) {
   const sucesso = function() {
     const original = btn.dataset.original || btn.textContent;
@@ -940,9 +1230,7 @@ function copiarFallback(texto, onSuccess) {
   document.body.removeChild(ta);
   if (ok) onSuccess(); else alert('Não deu pra copiar. Seleciona o código na tela e copia na mão.');
 }
-
 function escapeHtml(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
-
 function renderTexto(texto) {
   let html = escapeHtml(texto);
   const blocos = [];
@@ -958,16 +1246,13 @@ function renderTexto(texto) {
   html = html.replace(/§§BLOCO(\d+)§§/g, function(m, idx) {
     const i = parseInt(idx);
     const b = blocos[i] || { code: '', isHtml: false };
-    const previewBtn = b.isHtml
-      ? '<button class="preview-site-btn" data-preview-idx="' + i + '">👁 Prévia</button>'
-      : '';
+    const previewBtn = b.isHtml ? '<button class="preview-site-btn" data-preview-idx="' + i + '">👁 Prévia</button>' : '';
     return '<div class="code-wrap">' + previewBtn +
            '<button class="copy-code-btn" data-code-idx="' + i + '">📋 Copiar</button>' +
            '<pre><code>' + b.code + '</code></pre></div>';
   });
   return { html, blocos };
 }
-
 function aplicarRender(el, texto) {
   const { html, blocos } = renderTexto(texto);
   el.innerHTML = html;
@@ -988,7 +1273,6 @@ function aplicarRender(el, texto) {
     };
   });
 }
-
 function addMsg(tipo, html) {
   const div = document.createElement('div');
   div.className = 'msg ' + tipo;
@@ -997,7 +1281,6 @@ function addMsg(tipo, html) {
   chat.scrollTop = chat.scrollHeight;
   return div;
 }
-
 function addTopicDivider() {
   const div = document.createElement('div');
   div.className = 'topic-divider';
@@ -1005,7 +1288,6 @@ function addTopicDivider() {
   chat.appendChild(div);
   chat.scrollTop = chat.scrollHeight;
 }
-
 async function pingar() {
   try { const r = await fetch('/api/ping', { method: 'GET' }); statusDot.classList.toggle('on', r.ok); }
   catch (e) { statusDot.classList.remove('on'); }
@@ -1031,7 +1313,6 @@ plusBtn.onclick = async function() {
     renderGaleriaVazia();
   }, 180);
 };
-
 function renderGaleriaVazia() {
   galleryGrid.innerHTML = '';
   const btn = document.createElement('button');
@@ -1043,11 +1324,9 @@ function renderGaleriaVazia() {
   btn.onclick = function() { fileInput.click(); };
   galleryGrid.appendChild(btn);
 }
-
 galleryClose.onclick = function() { galleryModal.classList.remove('show'); };
 galleryModal.addEventListener('click', function(e) { if (e.target === galleryModal) galleryModal.classList.remove('show'); });
 galleryPickFile.onclick = function() { fileInput.click(); };
-
 fileInput.addEventListener('change', async function(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -1055,7 +1334,6 @@ fileInput.addEventListener('change', async function(e) {
   galleryModal.classList.remove('show');
   fileInput.value = '';
 });
-
 async function melhorarImagem(file) {
   return new Promise(function(resolve) {
     const img = new Image();
@@ -1099,7 +1377,6 @@ async function melhorarImagem(file) {
     img.src = url;
   });
 }
-
 async function carregarArquivo(file) {
   if (!file.type.startsWith('image/')) { alert('Escolhe uma imagem.'); return; }
   if (file.size > 15 * 1024 * 1024) { alert('Imagem muito grande. Máximo 15MB.'); return; }
@@ -1115,7 +1392,6 @@ async function carregarArquivo(file) {
   };
   reader.readAsDataURL(melhorada);
 }
-
 attachRemove.onclick = function() {
   imagemAnexada = null;
   attachPreview.classList.remove('show');
@@ -1143,7 +1419,6 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
   let raciocinioDetectado = false;
   let reasoningBox = null;
   let reasoningBody = null;
-  let interrompido = false;
 
   abortControllerAtual = new AbortController();
   const controller = abortControllerAtual;
@@ -1183,9 +1458,12 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
   try {
     const timeoutId = setTimeout(function() { controller.abort(); }, 5 * 60 * 1000);
 
+    const headers = { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' };
+    if (tokenAtual) headers['Authorization'] = 'Bearer ' + tokenAtual;
+
     const resp = await fetch('/api/chat-stream', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+      headers: headers,
       body: JSON.stringify(payload),
       signal: controller.signal
     });
@@ -1291,9 +1569,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
       semMemoriaFinal.novas.forEach(function(m) { adicionarMemoria(m); });
     }
 
-    if (!recebeuAlgo) {
-      contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
-    } else {
+    if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
+    else {
       aplicarRender(contentEl, textoLimpo);
       if (imagemGerada) {
         const img = document.createElement('img');
@@ -1309,12 +1586,9 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         dl.className = 'download-img-btn';
         contentEl.appendChild(dl);
       }
-      if (videoGerado) {
-        contentEl.appendChild(montarPlayerVideo(videoGerado));
-      }
+      if (videoGerado) contentEl.appendChild(montarPlayerVideo(videoGerado));
       const fb = renderFontes(sourcesRecebidas);
       if (fb) contentEl.appendChild(fb);
-
       const htmlMatch = textoLimpo.match(/```html\s*\n([\s\S]*?)```/i);
       const htmlPuro = htmlMatch ? htmlMatch[1] : (/<!DOCTYPE html/i.test(textoLimpo) ? textoLimpo : null);
       if (htmlPuro) {
@@ -1350,7 +1624,6 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
     try { linha.remove(); } catch (e) {}
     const isAbort = erro.name === 'AbortError';
     if (isAbort) {
-      interrompido = true;
       const semPensamento = extrairPensamentoDoTexto(textoAcumulado);
       const semMemoria = extrairMemoriasDoTexto(semPensamento.limpo);
       const textoParcial = semMemoria.limpo;
@@ -1391,25 +1664,19 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
 async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   const conv = getConversaAtual();
   if (!conv) return;
-
   msgObj.text = novoTexto;
   msgObj.editCount = (msgObj.editCount || 0) + 1;
   msgObj.ts = Date.now();
   conv.updatedAt = Date.now();
-
   conv.messages = conv.messages.slice(0, msgIndex + 1);
   salvarHistoricoLista(historico);
-
   abrirConversa(conv.id);
-
   const historicoParaEnvio = conv.messages.slice(-6, -1).map(function(m) {
     return { role: m.role, text: m.text || '' };
   });
-
   if (enviando) return;
   enviando = true;
   alternarBotaoEnviarParaParar(true);
-
   const botDiv = addMsg('bot', '');
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
@@ -1419,7 +1686,6 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   bubble.appendChild(linha);
   botDiv.appendChild(bubble);
   chat.scrollTop = chat.scrollHeight;
-
   const payload = {
     message: novoTexto,
     image: null,
@@ -1428,7 +1694,6 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
     search: pesquisaAtiva,
     history: historicoParaEnvio
   };
-
   try {
     await processarStreamChat(payload, conv, botDiv, bubble, linha);
   } finally {
@@ -1442,15 +1707,12 @@ async function enviar() {
   if (enviando) return;
   const texto = promptEl.value.trim();
   if (!texto && !imagemAnexada) return;
-
   const imagemParaHistorico = imagemAnexada ? imagemAnexada.dataUrl : null;
-
   let userHtml = '<div class="bubble">';
   if (imagemAnexada) userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
   if (texto) userHtml += escapeHtml(texto);
   userHtml += '</div>';
   const tempUserDiv = addMsg('user', userHtml);
-
   const conv = criarConversaSeNaoExistir(texto || 'Imagem enviada');
   const historicoParaEnvio = conv.messages.slice(-6).map(function(m) {
     return { role: m.role, text: m.text || '' };
@@ -1464,11 +1726,9 @@ async function enviar() {
   };
   salvarMensagemNaConversa(conv, novaMsg);
   const msgIndex = conv.messages.length - 1;
-
   chat.removeChild(tempUserDiv);
   chat.appendChild(criarBolhaUsuario(novaMsg, msgIndex));
   chat.scrollTop = chat.scrollHeight;
-
   const payload = {
     message: texto,
     image: imagemAnexada ? { base64: imagemAnexada.base64, mime: imagemAnexada.mime } : null,
@@ -1477,7 +1737,6 @@ async function enviar() {
     search: pesquisaAtiva,
     history: historicoParaEnvio
   };
-
   promptEl.value = '';
   promptEl.style.height = 'auto';
   attachPreview.classList.remove('show');
@@ -1485,7 +1744,6 @@ async function enviar() {
   imagemAnexada = null;
   enviando = true;
   alternarBotaoEnviarParaParar(true);
-
   const botDiv = addMsg('bot', '');
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
@@ -1495,7 +1753,6 @@ async function enviar() {
   bubble.appendChild(linha);
   botDiv.appendChild(bubble);
   chat.scrollTop = chat.scrollHeight;
-
   try {
     await processarStreamChat(payload, conv, botDiv, bubble, linha);
   } finally {
@@ -1513,7 +1770,6 @@ sendBtn.addEventListener('click', function(e) {
     enviar();
   }
 });
-
 promptEl.addEventListener('input', function() {
   promptEl.style.height = 'auto';
   promptEl.style.height = Math.min(promptEl.scrollHeight, 120) + 'px';
@@ -1522,13 +1778,14 @@ promptEl.addEventListener('keydown', function(e) {
   if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); if (!enviando) enviar(); }
 });
 
-(function restaurarUltima() {
+(async function iniciar() {
   if (conversaAtualId) {
     const conv = historico.find(function(c) { return c.id === conversaAtualId; });
     if (conv && conv.messages.length) abrirConversa(conversaAtualId);
   }
   renderHistoryList();
   renderMemorias();
+  await verificarSessao();
 })();
 
 promptEl.focus();
