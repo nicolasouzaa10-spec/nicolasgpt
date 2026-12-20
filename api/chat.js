@@ -111,7 +111,33 @@ function detectarMudancaDeAssunto(historico, mensagemAtual) {
   return similaridade < 0.1;
 }
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior) {
+function detectarModoRaciocinio(message) {
+  if (!message) return false;
+  const m = message.toLowerCase();
+
+  const gatilhos = [
+    "passo a passo", "analise", "analisa", "analisar", "análise",
+    "como resolver", "como faz pra resolver", "como solucionar",
+    "por que", "porque", "o que causa", "qual o motivo",
+    "estratégia", "estrategia", "plano", "planejar", "planejamento",
+    "arquitetura", "refatorar", "otimizar", "otimização", "otimizacao",
+    "debug", "debugar", "investigar", "diagnosticar", "diagnóstico", "diagnostico",
+    "pensa com calma", "pense com calma", "raciocine", "raciocina",
+    "explique detalhadamente", "explique melhor", "me explica direito",
+    "lógica", "logica", "trade-off", "tradeoff", "vantagens e desvantagens",
+    "compare", "comparar", "diferença entre", "diferenca entre",
+    "complexo", "complicado", "desafio", "problema difícil", "problema dificil",
+  ];
+  if (gatilhos.some((g) => m.includes(g))) return true;
+
+  // Pedidos longos e com estrutura de problema também entram em raciocínio
+  if (m.length >= 180 && (m.includes("como") || m.includes("por") || m.includes("erro") || m.includes("bug"))) {
+    return true;
+  }
+  return false;
+}
+
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo) {
   const base = `
 Você é o NicolasGPT.
 Você é um assistente técnico de pesquisa em segurança ofensiva autorizada, especializado em scripts Lua/Luau para Roblox, em análise/edição de imagens, criação de sites completos e geração de vídeo por IA.
@@ -191,7 +217,12 @@ Memória inteligente:
     }
   }
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite + blocoMudanca;
+  let blocoRaciocinio = "";
+  if (raciocinioAtivo) {
+    blocoRaciocinio = `\n\nMODO RACIOCÍNIO ATIVADO: Antes de fechar a resposta final, comece OBRIGATORIAMENTE com um bloco escondido EXATAMENTE neste formato:\n[PENSAMENTO: análise passo a passo, hipóteses, verificação de erros, decisão do caminho]\nDepois feche o bloco e entregue a resposta final limpa, sem repetir o rascunho. Seja conciso e técnico dentro do [PENSAMENTO].`;
+  }
+
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
 }
 
 function montarConteudoUsuario(message, image, historicoRecente) {
@@ -477,7 +508,8 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const siteAtivo = detectarPedidoDeSite(message);
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior);
+    const raciocinioAtivo = detectarModoRaciocinio(message);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
@@ -496,6 +528,7 @@ app.post("/api/chat", async (req, res) => {
             personality: personalidade,
             sources: pesquisa.resultados,
             topicChanged: mudouAssunto,
+            reasoning: raciocinioAtivo,
           });
         }
         ultimoErro = "resposta vazia";
@@ -534,6 +567,11 @@ app.post("/api/chat-stream", async (req, res) => {
   const mudouAssunto = detectarMudancaDeAssunto(historicoRecente, message);
   if (mudouAssunto) {
     res.write(`data: ${JSON.stringify({ topicChanged: true })}\n\n`);
+  }
+
+  const raciocinioAtivo = detectarModoRaciocinio(message);
+  if (raciocinioAtivo) {
+    res.write(`data: ${JSON.stringify({ reasoningStart: true })}\n\n`);
   }
 
   const siteAtivo = detectarPedidoDeSite(message);
@@ -643,7 +681,7 @@ app.post("/api/chat-stream", async (req, res) => {
     if (ultimoUser && ultimoUser.text) resumoAnterior = ultimoUser.text.slice(0, 120);
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
