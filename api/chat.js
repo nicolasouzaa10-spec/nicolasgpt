@@ -8,7 +8,10 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const port = process.env.PORT || 3000;
 const apiKey = process.env.OPENROUTER_API_KEY;
-const MODEL = process.env.OPENROUTER_MODEL || "openrouter/free";
+const MODEL =
+  process.env.OPENROUTER_MODEL ||
+  process.env.PENROUTER_MODEL ||
+  "google/gemini-2.0-flash-exp:free";
 
 if (!apiKey) {
   console.warn("Aviso: OPENROUTER_API_KEY não foi configurada.");
@@ -60,9 +63,13 @@ function montarConteudoUsuario(message, image) {
     partes.push({ type: "text", text: message });
   }
   if (image && image.base64 && image.mime) {
+    const b64 =
+      image.base64.length > 5000000
+        ? image.base64.slice(0, 5000000)
+        : image.base64;
     partes.push({
       type: "image_url",
-      image_url: { url: `data:${image.mime};base64,${image.base64}` },
+      image_url: { url: `data:${image.mime};base64,${b64}`, detail: "high" },
     });
   }
   if (partes.length === 0) {
@@ -152,9 +159,14 @@ app.post("/api/chat-stream", async (req, res) => {
   } catch (error) {
     console.error("Erro no stream OpenRouter:", error);
     const messageErr =
-      error?.error?.message || error?.message || "erro desconhecido";
+      error?.error?.message ||
+      error?.message ||
+      (typeof error === "string" ? error : "erro desconhecido");
+    const status = Number(error?.status) || 500;
     try {
-      res.write(`data: ${JSON.stringify({ error: messageErr })}\n\n`);
+      res.write(
+        `data: ${JSON.stringify({ error: `OpenRouter (${status}): ${messageErr}` })}\n\n`
+      );
       res.write("data: [DONE]\n\n");
       res.end();
     } catch (_) {}
