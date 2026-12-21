@@ -507,6 +507,122 @@ function montarBlocoContinuacao(continueFrom) {
   return partes.join("\n");
 }
 
+// ===== Contexto de longo prazo =====
+const MAX_HIST_CRU = 10;
+const MAX_HIST_RESUMO = 40;
+const MAX_CHARS_RESUMO = 1800;
+
+function separarHistoricoRecente(historico) {
+  const arr = Array.isArray(historico) ? historico.slice(-MAX_HIST_RESUMO) : [];
+  if (arr.length <= MAX_HIST_CRU) return { recentes: arr, antigos: [] };
+  const corte = arr.length - MAX_HIST_CRU;
+  return { antigos: arr.slice(0, corte), recentes: arr.slice(corte) };
+}
+
+function resumirAntigosLocal(antigos) {
+  if (!antigos || !antigos.length) return "";
+  const linhas = antigos.map((m) => {
+    const papel = m.role === "user" ? "U" : "N";
+    return `${papel}: ${String(m.text || "").replace(/\s+/g, " ").slice(0, 220)}`;
+  });
+  return linhas.join(" | ");
+}
+
+async function atualizarResumoLongoPrazo(resumoAnterior, antigos) {
+  const fallback = resumirAntigosLocal(antigos);
+  if (!antigos || !antigos.length) return resumoAnterior || "";
+  if (resumoAnterior && resumoAnterior.length > MAX_CHARS_RESUMO) {
+    resumoAnterior = resumoAnterior.slice(-MAX_CHARS_RESUMO);
+  }
+  const prompt = `Você mantém um resumo rolante de uma conversa longa entre um usuário e o NicolasGPT.
+Você recebe o resumo anterior (pode estar vazio) e um bloco de mensagens novas antigas. Atualize o resumo de forma compacta, em português brasileiro, com no máximo ${MAX_CHARS_RESUMO} caracteres.
+
+Regras:
+- Preserve fatos estáveis: quem é o usuário, projetos, decisões tomadas, preferências, restrições, nomes de arquivos/entidades, bugs/erros conhecidos.
+- Preserve o fio da conversa: o que foi pedido, o que foi entregue, o que ficou pendente.
+- Não invente. Se algo ficou ambíguo, mantenha a ambiguidade explícita.
+- Escreva em uma única seção contínua de texto corrido, sem bullet points, sem markdown, sem emojis.
+- Devolva APENAS o texto do resumo, nada mais.
+
+Resumo anterior:
+<<<ANTERIOR>>>
+${resumoAnterior || "(vazio)"}
+<<<FIM_ANTERIOR>>>
+
+Mensagens novas antigas:
+<<<NOVAS>>>
+${fallback}
+<<<FIM_NOVAS>>>`;
+
+  const modelos = [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
+  for (const modelo of modelos) {
+    try {
+      const completion = await client.chat.completions.create({
+        model: modelo,
+        temperature: 0.2,
+        max_tokens: 800,
+        messages: [
+          { role: "system", content: "Você é um compactador de conversas. Devolve apenas o resumo atualizado, em texto puro, sem markdown." },
+          { role: "user", content: prompt },
+        ],
+      });
+      const raw = completion?.choices?.[0]?.message?.content;
+      if (raw && raw.trim()) {
+        return raw.trim().slice(0, MAX_CHARS_RESUMO);
+      }
+    } catch (e) {
+      console.error(`resumo longo prazo modelo ${modelo} falhou:`, e?.error?.message || e?.message || e);
+    }
+  }
+  return resumoAnterior || fallback.slice(0, MAX_CHARS_RESUMO);
+}
+
+function extrairFatosDoTexto(texto) {
+  if (!texto) return { limpo: "", fatos: [] };
+  const regex = /\[FATOS:\s*(\{[\s\S]*?\})\s*\]/gi;
+  const fatos = [];
+  const limpo = texto.replace(regex, (m, jsonStr) => {
+    try {
+      const obj = JSON.parse(jsonStr);
+      if (obj && typeof obj === "object") {
+        Object.keys(obj).forEach((k) => {
+          const v = obj[k];
+          if (v !== null && v !== undefined && String(v).trim()) {
+            fatos.push({ chave: String(k).slice(0, 60), valor: String(v).slice(0, 200) });
+          }
+        });
+      }
+    } catch (e) {}
+    return "";
+  });
+  return { limpo: limpo.replace(/\n{3,}/g, "\n\n").trim(), fatos };
+}
+
+function montarBlocoContextoLongoPrazo(resumoLongo, fatos, memorias) {
+  const partes = [];
+  if (resumoLongo && resumoLongo.trim()) {
+    partes.push("\n\n=== CONTEXTO DE LONGO PRAZO (resumo rolante) ===");
+    partes.push("Este é o resumo compacto das partes antigas desta conversa. Use como memória do que já foi discutido, sem repetir nem reabrir o que já foi resolvido.");
+    partes.push(String(resumoLongo).slice(-MAX_CHARS_RESUMO));
+    partes.push("=== FIM DO RESUMO ROLANTE ===\n");
+  }
+  if (Array.isArray(fatos) && fatos.length) {
+    const itens = fatos.slice(-40).map((f) => `- ${f.chave}: ${f.valor}`).join("\n");
+    partes.push("\n\n=== FATOS CONHECIDOS SOBRE O USUÁRIO ===");
+    partes.push(itens);
+    partes.push("=== FIM DOS FATOS ===\n");
+  }
+  if (Array.isArray(memorias) && memorias.length) {
+    const itens = memorias.slice(0, 40).map((m) => (typeof m === "string" ? m : (m && m.texto) || "")).filter(Boolean).map((m) => "- " + m).join("\n");
+    if (itens) {
+      partes.push("\n\n=== MEMÓRIAS SALVAS PELO USUÁRIO ===");
+      partes.push(itens);
+      partes.push("=== FIM DAS MEMÓRIAS ===\n");
+    }
+  }
+  return partes.join("\n");
+}
+
 // ===== Detecção de intenção =====
 const INTENCOES_VALIDAS = [
   "continuar",
@@ -1019,6 +1135,7 @@ app.get("/api/health", async (_req, res) => {
     assistenteGit: true,
     continuacaoInteligente: true,
     deteccaoDeIntencao: true,
+    contextoLongoPrazo: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -1054,7 +1171,7 @@ function detectarModoRaciocinio(message) {
   return m.length >= 180 && (m.includes("como") || m.includes("por") || m.includes("erro") || m.includes("bug"));
 }
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user, leituraLinks, arquivos, continueFrom) {
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user, leituraLinks, arquivos, continueFrom, contextoLongo) {
   const perfil = user ? `\n\nUsuário autenticado: ${user.name} (${user.email}). ${user.bio ? "Bio: " + user.bio : ""}` : "";
   const base = `
 Você é o NicolasGPT.
@@ -1084,6 +1201,10 @@ Leitura de arquivos:
 
 Continuação inteligente:
 - Se o usuário pedir para continuar uma resposta interrompida, o backend injeta o texto parcial na seção "CONTINUAÇÃO INTELIGENTE". Retome exatamente do ponto onde parou, sem repetir o início, sem reescrever o que já está escrito. Complete a frase cortada se houver. Se estava dentro de um bloco de código, continue de dentro do bloco mantendo a linguagem.
+
+Contexto de longo prazo:
+- Você pode receber um "resumo rolante" das partes antigas da conversa e um bloco de fatos conhecidos sobre o usuário. Use isso como memória real: não peça ao usuário para repetir o que já está no resumo ou nos fatos, e não contradiga o que já foi decidido. Se a resposta atual contradizer o resumo, avise o usuário antes de mudar o rumo.
+- Se você aprender um fato estável novo sobre o usuário (nome, projeto, preferência durável, restrição), adicione no final EXATAMENTE: [FATOS: {"chave":"valor"}]. Máximo 1 bloco de fatos por resposta, com até 3 chaves curtas. Nunca mencione esse bloco na conversa.
 
 Assistente Git:
 - Quando o usuário mandar um comando Git, um diff, um status ou pedir ajuda com commit, o backend já gera um cartão estruturado com explicação, riscos, alternativas e sugestão de comando/commit. Você só complementa com uma frase curta quando fizer sentido.
@@ -1131,17 +1252,18 @@ Memória inteligente:
   let blocoLinks = montarBlocoLeituraDeLinks(leituraLinks);
   let blocoArquivos = montarBlocoArquivos(arquivos);
   let blocoContinuacao = montarBlocoContinuacao(continueFrom);
+  let blocoLongo = montarBlocoContextoLongoPrazo(contextoLongo.resumo, contextoLongo.fatos, []);
   let blocoSite = siteAtivo ? `\n\nModo Criador de Sites ATIVADO. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html.` : "";
   let blocoMudanca = mudouAssunto ? `\n\nATENÇÃO: mudou de assunto. Trate como tópico novo, sem arrastar o antigo.` + (resumoAnterior ? `\n(Resumo do tema anterior: ${resumoAnterior})` : "") : "";
   let blocoRaciocinio = raciocinioAtivo ? `\n\nMODO RACIOCÍNIO ATIVADO: comece com bloco [PENSAMENTO: análise passo a passo, hipóteses, verificação, decisão]\nDepois entregue a resposta final limpa.` : "";
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoContinuacao + blocoArquivos + blocoLinks + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoLongo + blocoContinuacao + blocoArquivos + blocoLinks + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
 }
 
 function montarConteudoUsuario(message, image, historicoRecente) {
   const partes = [];
   if (Array.isArray(historicoRecente) && historicoRecente.length) {
-    const ctx = historicoRecente.slice(-6).map((m) => (m.role === "user" ? "Usuário: " : "NicolasGPT: ") + (m.text || "")).join("\n");
+    const ctx = historicoRecente.map((m) => (m.role === "user" ? "Usuário: " : "NicolasGPT: ") + (m.text || "")).join("\n");
     if (ctx) partes.push({ type: "text", text: "Histórico recente (ignore se o assunto mudou):\n" + ctx + "\n\nMensagem atual:" });
   }
   if (message && message.trim()) partes.push({ type: "text", text: message });
@@ -1311,7 +1433,11 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
     const siteAtivo = detectarPedidoDeSite(message);
     const raciocinioAtivo = detectarModoRaciocinio(message);
     const continueFrom = req.body?.continueFrom || null;
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, req.user, leituraLinks, arquivos, continueFrom);
+    const contextoLongo = {
+      resumo: typeof req.body?.longSummary === "string" ? req.body.longSummary : "",
+      fatos: Array.isArray(req.body?.longFacts) ? req.body.longFacts : [],
+    };
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, req.user, leituraLinks, arquivos, continueFrom, contextoLongo);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
@@ -1354,7 +1480,23 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
 
   const heartbeat = setInterval(() => { try { res.write(": ping\n\n"); } catch (_) {} }, 15000);
 
-  const mudouAssunto = detectarMudancaDeAssunto(historicoRecente, message);
+  let resumoLongo = typeof req.body?.longSummary === "string" ? req.body.longSummary : "";
+  let fatosLongo = Array.isArray(req.body?.longFacts) ? req.body.longFacts.slice(-60) : [];
+
+  const separado = separarHistoricoRecente(historicoRecente);
+  if (separado.antigos.length) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Atualizando o resumo longo prazo..." })}\n\n`);
+      const resumoAtualizado = await atualizarResumoLongoPrazo(resumoLongo, separado.antigos);
+      if (resumoAtualizado && resumoAtualizado !== resumoLongo) {
+        resumoLongo = resumoAtualizado;
+        res.write(`data: ${JSON.stringify({ longSummary: resumoLongo })}\n\n`);
+      }
+    } catch (e) { console.error("resumo longo prazo erro:", e); }
+  }
+  const historicoCurto = separado.recentes;
+
+  const mudouAssunto = detectarMudancaDeAssunto(historicoCurto, message);
   if (mudouAssunto) res.write(`data: ${JSON.stringify({ topicChanged: true })}\n\n`);
 
   const raciocinioAtivo = detectarModoRaciocinio(message);
@@ -1386,7 +1528,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   }
 
   let ctxIntencao = {
-    resumo: historicoRecente.slice(-2).map((m) => (m.role === "user" ? "U: " : "N: ") + String(m.text || "").slice(0, 200)).join(" | "),
+    resumo: historicoCurto.slice(-2).map((m) => (m.role === "user" ? "U: " : "N: ") + String(m.text || "").slice(0, 200)).join(" | "),
     arquivos: arquivos,
     linksCount: leituraLinks.paginas.length,
     temUltimoParcial: Boolean(req.body?.continueFrom && req.body.continueFrom.text),
@@ -1404,7 +1546,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   try {
     res.write(`data: ${JSON.stringify({ intent: intencaoInfo.intencao, intentConfidence: intencaoInfo.confianca, route: rota })}\n\n`);
   } catch (_) {}
-  console.log(`intencao: ${intencaoInfo.intencao} (${intencaoInfo.confianca.toFixed(2)}) -> rota: ${rota}`);
+  console.log(`intencao: ${intencaoInfo.intencao} (${intencaoInfo.confianca.toFixed(2)}) -> rota: ${rota} | hist=${historicoCurto.length} antigos=${separado.antigos.length} resumo=${resumoLongo.length}c fatos=${fatosLongo.length}`);
 
   const siteAtivo = detectarPedidoDeSite(message);
 
@@ -1523,18 +1665,19 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   }
 
   let resumoAnterior = "";
-  if (mudouAssunto && historicoRecente.length) {
-    const u = historicoRecente.filter((m) => m.role === "user").slice(-1)[0];
+  if (mudouAssunto && historicoCurto.length) {
+    const u = historicoCurto.filter((m) => m.role === "user").slice(-1)[0];
     if (u && u.text) resumoAnterior = u.text.slice(0, 120);
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks, arquivos, continueFrom);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks, arquivos, continueFrom, { resumo: resumoLongo, fatos: fatosLongo });
   const messages = [
     { role: "system", content: systemPrompt },
-    { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
+    { role: "user", content: montarConteudoUsuario(message, image, historicoCurto) },
   ];
   const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
   let sucesso = false, ultimoErro = "erro desconhecido";
+  let textoAcumuladoFinal = "";
 
   for (const modelo of modelos) {
     if (sucesso) break;
@@ -1543,7 +1686,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
       let recebeuDelta = false;
       for await (const chunk of stream) {
         const delta = chunk?.choices?.[0]?.delta?.content;
-        if (delta) { recebeuDelta = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); }
+        if (delta) { recebeuDelta = true; textoAcumuladoFinal += delta; res.write(`data: ${JSON.stringify({ delta })}\n\n`); }
       }
       if (recebeuDelta) { sucesso = true; res.write("data: [DONE]\n\n"); res.end(); break; }
       else { ultimoErro = `modelo ${modelo} respondeu vazio`; console.error(ultimoErro); }
@@ -1552,7 +1695,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
 
   if (!sucesso && continueFrom) {
     try {
-      const systemPromptFallback = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks, arquivos, null);
+      const systemPromptFallback = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks, arquivos, null, { resumo: resumoLongo, fatos: fatosLongo });
       const fallbackMessages = [
         { role: "system", content: systemPromptFallback },
         { role: "user", content: "Continue o texto a partir daqui:\n" + String(continueFrom.text).slice(-8000) + "\n\nContinue sem repetir." },
@@ -1570,6 +1713,16 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
         } catch (e) { console.error("fallback continuacao falhou:", e?.message || e); }
       }
     } catch (e) { console.error("fallback continuacao erro geral:", e); }
+  }
+
+  if (sucesso && textoAcumuladoFinal) {
+    const fatosExtraidos = extrairFatosDoTexto(textoAcumuladoFinal);
+    if (fatosExtraidos.fatos.length) {
+      fatosLongo = fatosLongo.concat(fatosExtraidos.fatos).slice(-60);
+      try {
+        res.write(`data: ${JSON.stringify({ longFacts: fatosLongo })}\n\n`);
+      } catch (_) {}
+    }
   }
 
   clearInterval(heartbeat);
