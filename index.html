@@ -39,6 +39,7 @@
   .bubble code { background: rgba(0,0,0,0.4); padding: 2px 6px; border-radius: 5px; font-family: monospace; font-size: 13.5px; color: #9fe2ff; }
   .code-wrap pre code { background: transparent; padding: 0; color: inherit; font-size: inherit; }
   .msg-img { max-width: 240px; border-radius: 10px; margin-bottom: 8px; display: block; border: 1px solid rgba(255,255,255,0.12); }
+  .msg-file { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 8px; padding: 6px 10px; border-radius: 8px; background: rgba(110,168,255,0.14); border: 1px solid rgba(110,168,255,0.35); color: #cfe3ff; font-size: 12px; }
   .thinking-line { font-size: 13px; color: #7e8aa8; font-style: italic; display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .thinking-line.coding { color: #8bb8ff; }
   .dot-pulse { width: 7px; height: 7px; border-radius: 50%; background: #6ea8ff; animation: pulse 1s infinite; flex-shrink: 0; }
@@ -49,6 +50,13 @@
   .attach-preview img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; border: 1px solid rgba(255,255,255,0.15); }
   .attach-preview span { font-size: 12px; color: #9fb6e8; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .attach-preview button { background: rgba(255,80,80,0.18); border: 1px solid rgba(255,80,80,0.4); color: #ff8a8a; border-radius: 8px; width: 28px; height: 28px; cursor: pointer; font-size: 13px; }
+  .files-preview { display: none; flex-direction: column; gap: 6px; }
+  .files-preview.show { display: flex; }
+  .file-chip { display: flex; align-items: center; gap: 8px; padding: 6px 8px; background: #121622; border: 1px solid rgba(110,168,255,0.35); border-radius: 10px; width: fit-content; max-width: 100%; }
+  .file-chip .icon { width: 24px; height: 24px; border-radius: 6px; background: rgba(110,168,255,0.18); color: #8bb8ff; display: grid; place-items: center; font-size: 13px; flex-shrink: 0; }
+  .file-chip .name { font-size: 12px; color: #cfe3ff; max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .file-chip .size { font-size: 10.5px; color: #7c8499; flex-shrink: 0; }
+  .file-chip button { background: rgba(255,80,80,0.18); border: 1px solid rgba(255,80,80,0.4); color: #ff8a8a; border-radius: 6px; width: 24px; height: 24px; cursor: pointer; font-size: 12px; flex-shrink: 0; }
   .input-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
   .input-row::-webkit-scrollbar { display: none; }
   .composer { flex: 1; min-width: 150px; position: relative; background: #111420; border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; display: flex; align-items: flex-end; padding: 6px 8px 6px 6px; transition: border-color .2s; }
@@ -73,8 +81,8 @@
   .gallery-close { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); color: #c7c7dd; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 14px; }
   .gallery-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; padding: 3px; overflow-y: auto; flex: 1; }
   .gallery-empty { grid-column: 1/-1; padding: 36px 20px; text-align: center; color: #6a7288; font-size: 13px; }
-  .gallery-footer { padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.07); display: flex; justify-content: space-between; align-items: center; }
-  .gallery-footer button { background: rgba(110,168,255,0.16); border: 1px solid rgba(110,168,255,0.4); color: #8bb8ff; padding: 8px 16px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .gallery-footer { padding: 12px 16px; border-top: 1px solid rgba(255,255,255,0.07); display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .gallery-footer button { background: rgba(110,168,255,0.16); border: 1px solid rgba(110,168,255,0.4); color: #8bb8ff; padding: 8px 14px; border-radius: 10px; font-size: 13px; font-weight: 600; cursor: pointer; }
   .gallery-footer span { font-size: 12px; color: #6a7288; }
   .download-img-btn { display: inline-block; margin-top: 8px; padding: 8px 14px; border-radius: 10px; background: rgba(110,168,255,0.18); border: 1px solid rgba(110,168,255,0.45); color: #8bb8ff; font-size: 13px; font-weight: 600; text-decoration: none; }
 
@@ -261,9 +269,10 @@
       <span id="attachName">foto.png</span>
       <button id="attachRemove" title="Remover">✕</button>
     </div>
+    <div class="files-preview" id="filesPreview"></div>
     <div class="input-row">
       <div class="composer">
-        <button class="plus-btn" id="plusBtn" title="Anexar foto da galeria">+</button>
+        <button class="plus-btn" id="plusBtn" title="Anexar foto ou arquivo">+</button>
         <textarea id="prompt" rows="1" placeholder="Escreva livremente..."></textarea>
       </div>
       <button class="tool-toggle" id="searchToggle" title="Ativar/desativar pesquisa na internet">
@@ -332,19 +341,20 @@
 </div>
 
 <input type="file" id="fileInput" accept="image/*" style="display:none">
+<input type="file" id="docInput" accept=".txt,.md,.json,.csv,.log,.xml,.yaml,.yml,.js,.ts,.py,.html,.css,.c,.cpp,.java,.sql,.sh,.ini,.conf,.env,text/*,application/json" style="display:none" multiple>
 
 <div class="gallery-modal" id="galleryModal">
   <div class="gallery-box">
     <div class="gallery-header">
-      <h3>Escolher da galeria</h3>
+      <h3>Anexar</h3>
       <button class="gallery-close" id="galleryClose">✕</button>
     </div>
     <div class="gallery-grid" id="galleryGrid">
-      <div class="gallery-empty">carregando fotos da galeria...</div>
+      <div class="gallery-empty">carregando...</div>
     </div>
     <div class="gallery-footer">
-      <button id="galleryPickFile">Escolher arquivo do celular</button>
-      <span>ou toque em uma foto acima</span>
+      <button id="galleryPickFile">Foto do celular</button>
+      <button id="galleryPickDoc">Arquivo de texto/código</button>
     </div>
   </div>
 </div>
@@ -355,14 +365,17 @@ const promptEl = document.getElementById('prompt');
 const sendBtn = document.getElementById('send');
 const plusBtn = document.getElementById('plusBtn');
 const fileInput = document.getElementById('fileInput');
+const docInput = document.getElementById('docInput');
 const attachPreview = document.getElementById('attachPreview');
 const attachImg = document.getElementById('attachImg');
 const attachName = document.getElementById('attachName');
 const attachRemove = document.getElementById('attachRemove');
+const filesPreview = document.getElementById('filesPreview');
 const galleryModal = document.getElementById('galleryModal');
 const galleryGrid = document.getElementById('galleryGrid');
 const galleryClose = document.getElementById('galleryClose');
 const galleryPickFile = document.getElementById('galleryPickFile');
+const galleryPickDoc = document.getElementById('galleryPickDoc');
 const statusDot = document.getElementById('statusDot');
 const personaBar = document.getElementById('personaBar');
 const historyBtn = document.getElementById('historyBtn');
@@ -392,6 +405,7 @@ const accountBody = document.getElementById('accountBody');
 const accountTitle = document.getElementById('accountTitle');
 
 let imagemAnexada = null;
+let arquivosAnexados = [];
 let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica';
 let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
 let enviando = false;
@@ -726,6 +740,66 @@ function interromperGeracao() {
   if (abortControllerAtual) {
     try { abortControllerAtual.abort(); } catch (e) {}
   }
+}
+
+function formatarTamanho(bytes) {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+function renderArquivosAnexados() {
+  filesPreview.innerHTML = '';
+  if (!arquivosAnexados.length) {
+    filesPreview.classList.remove('show');
+    return;
+  }
+  filesPreview.classList.add('show');
+  arquivosAnexados.forEach(function(f, idx) {
+    const chip = document.createElement('div');
+    chip.className = 'file-chip';
+    const ic = document.createElement('div');
+    ic.className = 'icon';
+    ic.textContent = '📄';
+    chip.appendChild(ic);
+    const nm = document.createElement('span');
+    nm.className = 'name';
+    nm.textContent = f.name;
+    chip.appendChild(nm);
+    const sz = document.createElement('span');
+    sz.className = 'size';
+    sz.textContent = formatarTamanho(f.size || 0);
+    chip.appendChild(sz);
+    const rm = document.createElement('button');
+    rm.textContent = '✕';
+    rm.title = 'Remover arquivo';
+    rm.onclick = function() {
+      arquivosAnexados.splice(idx, 1);
+      renderArquivosAnexados();
+    };
+    chip.appendChild(rm);
+    filesPreview.appendChild(chip);
+  });
+}
+
+async function lerArquivoTexto(file) {
+  if (file.size > 2 * 1024 * 1024) {
+    alert('Arquivo muito grande: ' + file.name + ' (' + formatarTamanho(file.size) + '). Máximo 2MB por arquivo.');
+    return null;
+  }
+  return await new Promise(function(resolve) {
+    const reader = new FileReader();
+    reader.onload = function(ev) {
+      resolve({
+        name: file.name,
+        mime: file.type || 'text/plain',
+        size: file.size,
+        text: String(ev.target.result || '')
+      });
+    };
+    reader.onerror = function() { resolve(null); };
+    reader.readAsText(file);
+  });
 }
 
 function montarPlayerVideo(videoData) {
@@ -1228,6 +1302,14 @@ function criarBolhaUsuario(m, msgIndex) {
       img.src = m.imageDataUrl;
       bubble.appendChild(img);
     }
+    if (Array.isArray(m.filesMeta) && m.filesMeta.length) {
+      m.filesMeta.forEach(function(f) {
+        const chip = document.createElement('div');
+        chip.className = 'msg-file';
+        chip.textContent = '📄 ' + f.name + ' · ' + formatarTamanho(f.size || 0);
+        bubble.appendChild(chip);
+      });
+    }
     if (m.text) {
       const span = document.createElement('span');
       span.textContent = m.text;
@@ -1528,36 +1610,47 @@ setInterval(pingar, 4 * 60 * 1000);
 
 plusBtn.onclick = async function() {
   galleryModal.classList.add('show');
-  galleryGrid.innerHTML = '<div class="gallery-empty">carregando fotos da galeria...</div>';
-  if (window.showOpenFilePicker) {
-    try {
-      const [handle] = await window.showOpenFilePicker({
-        types: [{ description: 'Imagens', accept: { 'image/*': ['.png', '.jpg', '.jpeg', '.gif', '.webp'] } }],
-        multiple: false
-      });
-      const file = await handle.getFile();
-      if (file) { await carregarArquivo(file); galleryModal.classList.remove('show'); return; }
-    } catch (e) {}
-  }
-  setTimeout(function() {
-    if (!galleryModal.classList.contains('show')) return;
-    renderGaleriaVazia();
-  }, 180);
+  galleryGrid.innerHTML = '<div class="gallery-empty">escolha o tipo de anexo</div>';
+  renderGaleriaVazia();
 };
 function renderGaleriaVazia() {
   galleryGrid.innerHTML = '';
-  const btn = document.createElement('button');
-  btn.style.gridColumn = '1 / -1'; btn.style.padding = '36px 20px';
-  btn.style.display = 'flex'; btn.style.flexDirection = 'column'; btn.style.alignItems = 'center'; btn.style.gap = '10px';
-  btn.style.background = 'rgba(110,168,255,0.10)'; btn.style.border = '1px dashed rgba(110,168,255,0.45)';
-  btn.style.borderRadius = '14px'; btn.style.color = '#8bb8ff'; btn.style.cursor = 'pointer';
-  btn.innerHTML = '<span style="font-size:30px">🖼️</span><span style="font-size:13.5px">Abrir galeria do celular</span><span style="font-size:11.5px;color:#6a7288">PNG, JPG, GIF, WEBP</span>';
-  btn.onclick = function() { fileInput.click(); };
-  galleryGrid.appendChild(btn);
+  const wrap = document.createElement('div');
+  wrap.style.gridColumn = '1 / -1';
+  wrap.style.display = 'flex';
+  wrap.style.flexDirection = 'column';
+  wrap.style.gap = '10px';
+  wrap.style.padding = '10px';
+
+  const btnImg = document.createElement('button');
+  btnImg.style.padding = '16px';
+  btnImg.style.borderRadius = '14px';
+  btnImg.style.background = 'rgba(110,168,255,0.10)';
+  btnImg.style.border = '1px dashed rgba(110,168,255,0.45)';
+  btnImg.style.color = '#8bb8ff';
+  btnImg.style.cursor = 'pointer';
+  btnImg.innerHTML = '<span style="font-size:26px">🖼️</span><div style="margin-top:6px;font-size:13.5px">Foto (melhora e envia como imagem)</div>';
+  btnImg.onclick = function() { fileInput.click(); };
+  wrap.appendChild(btnImg);
+
+  const btnDoc = document.createElement('button');
+  btnDoc.style.padding = '16px';
+  btnDoc.style.borderRadius = '14px';
+  btnDoc.style.background = 'rgba(74,222,128,0.10)';
+  btnDoc.style.border = '1px dashed rgba(74,222,128,0.45)';
+  btnDoc.style.color = '#86efac';
+  btnDoc.style.cursor = 'pointer';
+  btnDoc.innerHTML = '<span style="font-size:26px">📄</span><div style="margin-top:6px;font-size:13.5px">Arquivo de texto, código, JSON, CSV...</div>';
+  btnDoc.onclick = function() { docInput.click(); };
+  wrap.appendChild(btnDoc);
+
+  galleryGrid.appendChild(wrap);
 }
 galleryClose.onclick = function() { galleryModal.classList.remove('show'); };
 galleryModal.addEventListener('click', function(e) { if (e.target === galleryModal) galleryModal.classList.remove('show'); });
 galleryPickFile.onclick = function() { fileInput.click(); };
+galleryPickDoc.onclick = function() { docInput.click(); };
+
 fileInput.addEventListener('change', async function(e) {
   const file = e.target.files[0];
   if (!file) return;
@@ -1565,6 +1658,25 @@ fileInput.addEventListener('change', async function(e) {
   galleryModal.classList.remove('show');
   fileInput.value = '';
 });
+docInput.addEventListener('change', async function(e) {
+  const files = Array.from(e.target.files || []);
+  if (!files.length) return;
+  for (const f of files) {
+    if (arquivosAnexados.length >= 6) {
+      alert('Máximo 6 arquivos por mensagem.');
+      break;
+    }
+    const lido = await lerArquivoTexto(f);
+    if (lido) {
+      arquivosAnexados.push(lido);
+      renderArquivosAnexados();
+    }
+  }
+  galleryModal.classList.remove('show');
+  docInput.value = '';
+  promptEl.focus();
+});
+
 async function melhorarImagem(file) {
   return new Promise(function(resolve) {
     const img = new Image();
@@ -1957,6 +2069,7 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   const payload = {
     message: novoTexto,
     image: null,
+    files: [],
     personality: personalidadeAtual,
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
@@ -1974,7 +2087,7 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
 async function enviar() {
   if (enviando) return;
   const texto = promptEl.value.trim();
-  if (!texto && !imagemAnexada) return;
+  if (!texto && !imagemAnexada && !arquivosAnexados.length) return;
 
   if (!tokenAtual) {
     abrirModalConta();
@@ -1982,12 +2095,18 @@ async function enviar() {
   }
 
   const imagemParaHistorico = imagemAnexada ? imagemAnexada.dataUrl : null;
+  const filesMeta = arquivosAnexados.map(function(f) { return { name: f.name, size: f.size }; });
+  const filesParaEnvio = arquivosAnexados.map(function(f) { return { name: f.name, mime: f.mime, size: f.size, text: f.text }; });
+
   let userHtml = '<div class="bubble">';
   if (imagemAnexada) userHtml += '<img class="msg-img" src="' + imagemAnexada.dataUrl + '">';
+  filesMeta.forEach(function(f) {
+    userHtml += '<div class="msg-file">📄 ' + escapeHtml(f.name) + ' · ' + formatarTamanho(f.size || 0) + '</div>';
+  });
   if (texto) userHtml += escapeHtml(texto);
   userHtml += '</div>';
   const tempUserDiv = addMsg('user', userHtml);
-  const conv = criarConversaSeNaoExistir(texto || 'Imagem enviada');
+  const conv = criarConversaSeNaoExistir(texto || (filesMeta.length ? ('Arquivos: ' + filesMeta.map(function(f){return f.name;}).join(', ')) : 'Imagem enviada'));
   const historicoParaEnvio = conv.messages.slice(-6).map(function(m) {
     return { role: m.role, text: m.text || '' };
   });
@@ -1995,6 +2114,7 @@ async function enviar() {
     role: 'user',
     text: texto,
     imageDataUrl: imagemParaHistorico,
+    filesMeta: filesMeta,
     editCount: 0,
     ts: Date.now()
   };
@@ -2006,6 +2126,7 @@ async function enviar() {
   const payload = {
     message: texto,
     image: imagemAnexada ? { base64: imagemAnexada.base64, mime: imagemAnexada.mime } : null,
+    files: filesParaEnvio,
     personality: personalidadeAtual,
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
@@ -2016,6 +2137,8 @@ async function enviar() {
   attachPreview.classList.remove('show');
   attachImg.src = '';
   imagemAnexada = null;
+  arquivosAnexados = [];
+  renderArquivosAnexados();
   enviando = true;
   alternarBotaoEnviarParaParar(true);
   const botDiv = addMsg('bot', '');
