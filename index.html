@@ -175,6 +175,24 @@
   .api-btn { flex: 1; background: rgba(74,222,128,0.16); border: 1px solid rgba(74,222,128,0.45); color: #86efac; border-radius: 8px; padding: 7px 10px; font-size: 12px; font-weight: 700; cursor: pointer; }
   .api-btn:hover { background: rgba(74,222,128,0.3); }
 
+  .git-card { margin-top: 10px; border: 1px solid rgba(148,163,184,0.45); border-radius: 14px; overflow: hidden; background: #080a10; max-width: 100%; }
+  .git-head { padding: 12px 14px; background: radial-gradient(circle at 20% 20%, #1f2937 0%, #0b1018 70%); border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .git-title { font-size: 15px; font-weight: 800; color: #cbd5e1; margin-bottom: 4px; }
+  .git-resumo { font-size: 12px; color: #9fb0c6; line-height: 1.45; }
+  .git-badge { display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 3px 8px; border-radius: 999px; background: rgba(148,163,184,0.16); border: 1px solid rgba(148,163,184,0.4); color: #cbd5e1; margin-bottom: 8px; }
+  .git-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .git-input-box { background: #0b1018; border: 1px solid rgba(148,163,184,0.25); border-radius: 8px; padding: 8px 10px; font-family: 'Cascadia Code', Consolas, monospace; font-size: 11.5px; color: #cfe3ff; white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow-y: auto; }
+  .git-input-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; color: #94a3b8; margin-bottom: 4px; }
+  .git-sec { background: #0f1520; border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 10px 12px; }
+  .git-sec-title { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .4px; }
+  .git-sec-list { margin: 0; padding-left: 18px; color: #dfe5f2; font-size: 12.5px; line-height: 1.55; }
+  .git-sec-list li { margin-bottom: 3px; }
+  .git-codigo { margin-top: 4px; background: #0b1018; border: 1px solid rgba(148,163,184,0.3); border-radius: 10px; padding: 10px 12px; position: relative; }
+  .git-codigo pre { margin: 0; font-family: 'Cascadia Code', Consolas, monospace; font-size: 12.5px; color: #e2e8f0; white-space: pre-wrap; word-break: break-word; padding-right: 46px; }
+  .git-copy { position: absolute; top: 8px; right: 8px; background: rgba(16,20,32,0.95); border: 1px solid rgba(148,163,184,0.4); color: #cbd5e1; padding: 4px 8px; border-radius: 6px; font-size: 10.5px; font-weight: 700; cursor: pointer; }
+  .git-copy:hover { background: rgba(148,163,184,0.25); }
+  .git-copy.copied { background: rgba(74,222,128,0.2); border-color: rgba(74,222,128,0.6); color: #86efac; }
+
   .topic-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #6ea8ff; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
   .topic-divider::before, .topic-divider::after { content: ""; flex: 1; height: 1px; background: rgba(110,168,255,0.25); }
 
@@ -1081,6 +1099,83 @@ function montarPlayerApi(apiSpec) {
   return card;
 }
 
+function montarPlayerGit(gitCard) {
+  const card = document.createElement('div');
+  card.className = 'git-card';
+
+  const head = document.createElement('div');
+  head.className = 'git-head';
+  const badge = document.createElement('span');
+  badge.className = 'git-badge';
+  badge.textContent = 'Git · ' + (gitCard.tipo || 'explicar');
+  head.appendChild(badge);
+  const t = document.createElement('div');
+  t.className = 'git-title';
+  t.textContent = gitCard.titulo || 'Assistente Git';
+  head.appendChild(t);
+  if (gitCard.resumo) {
+    const r = document.createElement('div');
+    r.className = 'git-resumo';
+    r.textContent = gitCard.resumo;
+    head.appendChild(r);
+  }
+  card.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'git-body';
+
+  if (gitCard.entrada) {
+    const lbl = document.createElement('div');
+    lbl.className = 'git-input-label';
+    lbl.textContent = 'Entrada analisada';
+    body.appendChild(lbl);
+    const box = document.createElement('div');
+    box.className = 'git-input-box';
+    box.textContent = gitCard.entrada;
+    body.appendChild(box);
+  }
+
+  (gitCard.secoes || []).forEach(function(sec) {
+    const bloco = document.createElement('div');
+    bloco.className = 'git-sec';
+    const st = document.createElement('div');
+    st.className = 'git-sec-title';
+    st.textContent = sec.titulo || '';
+    bloco.appendChild(st);
+    if (Array.isArray(sec.itens) && sec.itens.length) {
+      const ul = document.createElement('ul');
+      ul.className = 'git-sec-list';
+      sec.itens.forEach(function(it) {
+        const li = document.createElement('li');
+        li.textContent = it;
+        ul.appendChild(li);
+      });
+      bloco.appendChild(ul);
+    }
+    body.appendChild(bloco);
+  });
+
+  if (gitCard.codigo) {
+    const box = document.createElement('div');
+    box.className = 'git-codigo';
+    const pre = document.createElement('pre');
+    pre.textContent = gitCard.codigo;
+    box.appendChild(pre);
+    const btn = document.createElement('button');
+    btn.className = 'git-copy';
+    btn.textContent = '📋';
+    btn.title = 'Copiar';
+    btn.onclick = function() {
+      copiarTexto(gitCard.codigo, btn);
+    };
+    box.appendChild(btn);
+    body.appendChild(box);
+  }
+
+  card.appendChild(body);
+  return card;
+}
+
 let blobsParaRevogar = [];
 function abrirPreviaSite(htmlCode) {
   const html = (htmlCode && (htmlCode.trim().startsWith("<!DOCTYPE") || /^\s*<html/i.test(htmlCode)))
@@ -1410,6 +1505,7 @@ function recriarMensagemBot(m) {
   if (m.videoData) contentEl.appendChild(montarPlayerVideo(m.videoData));
   if (m.presentationData) contentEl.appendChild(montarPlayerApresentacao(m.presentationData));
   if (m.apiData) contentEl.appendChild(montarPlayerApi(m.apiData));
+  if (m.gitData) contentEl.appendChild(montarPlayerGit(m.gitData));
   if (m.sources && m.sources.length) {
     const fb = renderFontes(m.sources);
     if (fb) contentEl.appendChild(fb);
@@ -1759,6 +1855,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
   let videoGerado = null;
   let apresentacaoGerada = null;
   let apiGerada = null;
+  let gitGerado = null;
   let sourcesRecebidas = [];
   let topicChanged = false;
   let raciocinioDetectado = false;
@@ -1920,6 +2017,12 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
             contentEl.appendChild(montarPlayerApi(apiGerada));
             chat.scrollTop = chat.scrollHeight;
           }
+          if (j.gitCard) {
+            recebeuAlgo = true;
+            gitGerado = j.gitCard;
+            contentEl.appendChild(montarPlayerGit(gitGerado));
+            chat.scrollTop = chat.scrollHeight;
+          }
           if (j.error) {
             contentEl.innerHTML = '<span style="color:#ff8a8a">deu erro: ' + escapeHtml(j.error) + '</span>';
           }
@@ -1959,6 +2062,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
       if (videoGerado) contentEl.appendChild(montarPlayerVideo(videoGerado));
       if (apresentacaoGerada) contentEl.appendChild(montarPlayerApresentacao(apresentacaoGerada));
       if (apiGerada) contentEl.appendChild(montarPlayerApi(apiGerada));
+      if (gitGerado) contentEl.appendChild(montarPlayerGit(gitGerado));
       const fb = renderFontes(sourcesRecebidas);
       if (fb) contentEl.appendChild(fb);
       const htmlMatch = textoLimpo.match(/```html\s*\n([\s\S]*?)```/i);
@@ -1977,8 +2081,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
       }
     }
 
-    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : (apresentacaoGerada ? (textoLimpo || 'Apresentação gerada') : (apiGerada ? (textoLimpo || 'API gerada') : textoLimpo)));
-    if (textoFinal || imagemGerada || videoGerado || apresentacaoGerada || apiGerada) {
+    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : (apresentacaoGerada ? (textoLimpo || 'Apresentação gerada') : (apiGerada ? (textoLimpo || 'API gerada') : (gitGerado ? (textoLimpo || 'Git analisado') : textoLimpo))));
+    if (textoFinal || imagemGerada || videoGerado || apresentacaoGerada || apiGerada || gitGerado) {
       salvarMensagemNaConversa(conv, {
         role: 'bot',
         text: textoFinal,
@@ -1987,6 +2091,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         videoData: videoGerado || null,
         presentationData: apresentacaoGerada || null,
         apiData: apiGerada || null,
+        gitData: gitGerado || null,
         sources: sourcesRecebidas,
         topicBreak: topicChanged,
         ts: Date.now()
@@ -2008,7 +2113,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         note.textContent = '⏹ geração interrompida';
         contentEl.appendChild(note);
       }
-      if (conv && (textoParcial || imagemGerada || videoGerado || apresentacaoGerada || apiGerada)) {
+      if (conv && (textoParcial || imagemGerada || videoGerado || apresentacaoGerada || apiGerada || gitGerado)) {
         salvarMensagemNaConversa(conv, {
           role: 'bot',
           text: textoParcial || '...',
@@ -2017,6 +2122,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
           videoData: videoGerado || null,
           presentationData: apresentacaoGerada || null,
           apiData: apiGerada || null,
+          gitData: gitGerado || null,
           sources: sourcesRecebidas,
           topicBreak: topicChanged,
           interrupted: true,
