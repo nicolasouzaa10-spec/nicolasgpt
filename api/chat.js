@@ -1,6 +1,7 @@
 import express from "express";
 import OpenAI from "openai";
 import path from "node:path";
+import fs from "node:fs";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 
@@ -636,6 +637,8 @@ const INTENCOES_VALIDAS = [
   "links",
   "arquivos",
   "pesquisa",
+  "deploy",
+  "monitor",
   "chat",
 ];
 
@@ -653,16 +656,18 @@ As intenções possíveis são EXATAMENTE estas:
 - "thumbnail": gerar thumbnail, miniatura, capa de vídeo, banner YouTube.
 - "imagem": gerar imagem, foto, arte, ilustração; OU editar imagem existente (melhorar qualidade, remover marca d'água, upscale).
 - "site": criar site, landing page, portfólio, painel, loja virtual, página HTML completa.
-- "links": a mensagem contém um ou mais URLs que o usuário quer que sejam lidos/analisados.
+- "links": a mensagem contém um ou mais URLs que o usuário quer que sejam lidos/analisados (sem pedido de monitoramento).
 - "arquivos": a mensagem vem acompanhada de arquivos anexados que devem ser lidos.
 - "pesquisa": a mensagem pede pesquisa na web, fontes, notícias, dados atuais.
+- "deploy": o usuário quer preparar, publicar, hospedar, fazer deploy, colocar no ar, subir pra produção, configurar CI/CD, Vercel, Render, Netlify, Railway, Fly, Heroku, AWS, Dockerfile, Procfile, variáveis de ambiente, domínio, etc.
+- "monitor": o usuário quer monitorar/acompanhar uma URL, ser avisado quando uma página mudar, checar mudanças em um site, comparar snapshots de uma página.
 - "chat": conversa geral, pergunta técnica sem ser comando, explicação, código, conselho, bate-papo.
 
 Regras:
-- Escolha a intenção PRIMÁRIA. Se a mensagem tem link E pede algo, "links" ganha; se tem arquivo, "arquivos" ganha.
+- Escolha a intenção PRIMÁRIA. Se a mensagem tem link E pede para monitorar, "monitor" ganha. Se tem link sem monitorar, "links". Se tem arquivo, "arquivos".
 - Se for continuação ("continua", "de onde parou" etc.) use "continuar" com confiança alta.
 - "confianca" é um número entre 0 e 1. Se estiver em dúvida, devolva valor entre 0.3 e 0.6 e use "chat" como fallback.
-- "parametros" é um objeto opcional com dicas: por exemplo { "comando_git": "git reset --hard" } ou { "tema": "inteligência artificial", "qtd_slides": 8 }.
+- "parametros" é um objeto opcional com dicas: por exemplo { "plataforma": "render", "stack": "node" } ou { "url": "https://exemplo.com" }.
 - Nunca invente intenção fora da lista.
 - Devolva APENAS o JSON de uma linha.`;
 
@@ -1102,6 +1107,286 @@ Regras por tipo:
   throw new Error("não consegui explicar o Git: " + ultimoErro);
 }
 
+// ===== Assistente de deploy =====
+const PLATAFORMAS_DEPLOY = ["render","vercel","netlify","railway","fly","fly.io","heroku","aws","gcp","azure","digitalocean","github pages","cloudflare pages","supabase","firebase","docker","vps"];
+
+function detectarPedidoDeploy(message) {
+  if (!message) return false;
+  const m = message.toLowerCase();
+  const verbos = ["publicar","deploy","deployar","hospedar","subir","colocar no ar","colocar pra rodar","colocar em produção","colocar em producao","preparar","configurar","migrar","lançar","lancar","pôr no ar","por no ar"];
+  const chaves = ["deploy","ci/cd","pipeline","produção","producao","procfile","dockerfile","vercel.json","netlify.toml","fly.toml","build command","start command","variáveis de ambiente","variaveis de ambiente","env vars","render","vercel","netlify","railway","heroku","domínio","dominio","dns"];
+  const temChave = chaves.some((k) => m.includes(k));
+  const temPlataforma = PLATAFORMAS_DEPLOY.some((p) => m.includes(p));
+  const temVerbo = verbos.some((v) => m.includes(v));
+  if (temChave && (temVerbo || temPlataforma)) return true;
+  if (temPlataforma && /(como|onde|pra|para|no|na|em)\s+.*(publicar|deploy|hospedar|subir)/i.test(message)) return true;
+  if (/\b(como|onde)\s+(fa[cç]o|publico|hospedo|deployo|subo)\b/i.test(message)) return true;
+  return false;
+}
+
+function extrairContextoDeploy(message) {
+  const lower = (message || "").toLowerCase();
+  let plataforma = "";
+  for (const p of PLATAFORMAS_DEPLOY) { if (lower.includes(p)) { plataforma = p; break; } }
+  let stack = "";
+  const stacks = [["next", "Next.js"], ["nextjs", "Next.js"], ["react", "React"], ["vue", "Vue"], ["angular", "Angular"], ["svelte", "Svelte"], ["node", "Node.js"], ["express", "Express"], ["fastapi", "FastAPI"], ["flask", "Flask"], ["django", "Django"], ["laravel", "Laravel"], ["php", "PHP"], ["golang", "Go"], ["go ", "Go"], ["rust", "Rust"], ["static", "site estático"], ["html", "HTML/CSS/JS"], ["docker", "Docker"], ["python", "Python"]];
+  for (const [needle, name] of stacks) { if (lower.includes(needle)) { stack = name; break; } }
+  const trecho = String(message || "").replace(/\s+/g, " ").slice(0, 500);
+  return { plataforma, stack, trecho };
+}
+
+async function gerarDeployHelp(message, user) {
+  const ctx = extrairContextoDeploy(message);
+  const nomeUsuario = user && user.name ? user.name : "";
+  const system = `Você é o Assistente de Deploy do NicolasGPT. Sua tarefa é transformar o pedido do usuário em um plano de publicação objetivo, em JSON puro, sem markdown, sem comentários, no formato exato:
+
+{
+  "titulo": "título curto do plano de deploy",
+  "resumo": "1 a 2 frases explicando o que vai ser feito",
+  "plataforma": "nome da plataforma recomendada ou da citada",
+  "stack": "stack detectada (ex: Node.js, Next.js, Python, HTML estático)",
+  "arquivos": [
+    { "nome": "package.json", "motivo": "por que precisa", "conteudo": "exemplo curto do arquivo (se aplicável)" }
+  ],
+  "variaveis_ambiente": [
+    { "nome": "OPENROUTER_API_KEY", "obrigatoria": true, "descricao": "o que é" }
+  ],
+  "passos": [
+    "passo 1...",
+    "passo 2..."
+  ],
+  "comandos": "sequência de comandos de build/start, um por linha",
+  "riscos": [
+    "risco 1...",
+    "risco 2..."
+  ],
+  "observacoes": "dica extra ou ressalva curta (opcional)"
+}
+
+Regras:
+- Se o usuário citou plataforma, use a citada. Se não citou, recomende a mais simples que dê conta da stack (estático → Vercel/Netlify; Node/Express → Render/Railway; Python → Render/Fly; fullstack → Vercel/Railway).
+- Sempre liste os arquivos que costumam faltar em deploys: package.json (scripts start/build), Procfile (se Render/Railway), vercel.json/netlify.toml/fly.toml (se aplicável), .env.example (se houver envs), Dockerfile (se Docker).
+- Sempre liste variáveis de ambiente com nomes realistas baseados no stack.
+- Passos numerados curtos, na ordem real em que o usuário faria na tela do painel.
+- "comandos" opcional, um por linha. Se a plataforma for 100% dashboard, deixe vazio ou só comandos de build local.
+- Nunca inclua segredos reais nos exemplos; use placeholders.
+- Idioma: português brasileiro.
+- Devolva APENAS o JSON.`;
+
+  const userMsg = [
+    "Pedido original:",
+    message,
+    "",
+    "Contexto detectado:",
+    "plataforma: " + (ctx.plataforma || "(não citada)"),
+    "stack: " + (ctx.stack || "(não detectada)"),
+    "usuário: " + (nomeUsuario || "anônimo"),
+  ].join("\n");
+
+  const modelos = [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
+  let ultimoErro = "erro desconhecido";
+  for (const modelo of modelos) {
+    try {
+      const completion = await client.chat.completions.create({
+        model: modelo,
+        temperature: 0.3,
+        max_tokens: 4096,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: userMsg },
+        ],
+      });
+      const raw = completion?.choices?.[0]?.message?.content;
+      const parsed = extrairJsonDeTexto(raw);
+      if (parsed && typeof parsed === "object") {
+        parsed.titulo = parsed.titulo || "Plano de deploy";
+        parsed.resumo = parsed.resumo || "";
+        parsed.plataforma = parsed.plataforma || ctx.plataforma || "Vercel";
+        parsed.stack = parsed.stack || ctx.stack || "";
+        parsed.arquivos = Array.isArray(parsed.arquivos) ? parsed.arquivos.slice(0, 10).map((a) => ({
+          nome: String((a && a.nome) || "").slice(0, 80),
+          motivo: String((a && a.motivo) || "").slice(0, 240),
+          conteudo: typeof (a && a.conteudo) === "string" ? a.conteudo.slice(0, 1200) : "",
+        })).filter((a) => a.nome || a.motivo) : [];
+        parsed.variaveis_ambiente = Array.isArray(parsed.variaveis_ambiente) ? parsed.variaveis_ambiente.slice(0, 15).map((v) => ({
+          nome: String((v && v.nome) || "").slice(0, 80),
+          obrigatoria: Boolean(v && v.obrigatoria),
+          descricao: String((v && v.descricao) || "").slice(0, 240),
+        })).filter((v) => v.nome) : [];
+        parsed.passos = Array.isArray(parsed.passos) ? parsed.passos.slice(0, 15).map((p) => String(p).slice(0, 400)) : [];
+        parsed.comandos = typeof parsed.comandos === "string" ? parsed.comandos.slice(0, 1500) : "";
+        parsed.riscos = Array.isArray(parsed.riscos) ? parsed.riscos.slice(0, 8).map((r) => String(r).slice(0, 300)) : [];
+        parsed.observacoes = typeof parsed.observacoes === "string" ? parsed.observacoes.slice(0, 500) : "";
+        return parsed;
+      }
+      ultimoErro = "JSON inválido do modelo";
+    } catch (e) {
+      ultimoErro = e?.error?.message || e?.message || String(e);
+      console.error(`deploy modelo ${modelo} falhou:`, ultimoErro);
+    }
+  }
+  throw new Error("não consegui gerar o plano de deploy: " + ultimoErro);
+}
+
+// ===== Monitor de sites =====
+const MONITOR_DIR = process.env.MONITOR_DIR || path.join(__dirname, "..", "monitor");
+function garantirMonitorDir() {
+  try { if (!fs.existsSync(MONITOR_DIR)) fs.mkdirSync(MONITOR_DIR, { recursive: true }); } catch (e) { console.error("monitor dir erro:", e); }
+}
+function monitorFileParaUrl(url) {
+  const h = crypto.createHash("sha256").update(url).digest("hex").slice(0, 24);
+  return path.join(MONITOR_DIR, h + ".json");
+}
+function normalizarParaHash(texto) {
+  return String(texto || "")
+    .replace(/\s+/g, " ")
+    .replace(/>\s+</g, "><")
+    .trim();
+}
+function hashConteudo(texto) {
+  return crypto.createHash("sha256").update(normalizarParaHash(texto)).digest("hex");
+}
+function carregarSnapshot(url) {
+  try {
+    const f = monitorFileParaUrl(url);
+    if (!fs.existsSync(f)) return null;
+    return JSON.parse(fs.readFileSync(f, "utf8"));
+  } catch (e) { return null; }
+}
+function salvarSnapshot(url, snap) {
+  try {
+    garantirMonitorDir();
+    const f = monitorFileParaUrl(url);
+    fs.writeFileSync(f, JSON.stringify(snap, null, 2), "utf8");
+  } catch (e) { console.error("erro salvar snapshot:", e); }
+}
+function diffTexto(antes, depois) {
+  const a = String(antes || "").split(/\s+/);
+  const b = String(depois || "").split(/\s+/);
+  const max = Math.max(a.length, b.length);
+  const adicoes = [];
+  const remocoes = [];
+  for (let i = 0; i < max; i++) {
+    if (a[i] !== b[i]) {
+      if (a[i] && !b[i]) remocoes.push(a[i]);
+      if (!a[i] && b[i]) adicoes.push(b[i]);
+      if (a[i] && b[i]) { remocoes.push(a[i]); adicoes.push(b[i]); }
+    }
+    if (remocoes.length > 40 && adicoes.length > 40) break;
+  }
+  return {
+    adicoes: adicoes.slice(0, 40),
+    remocoes: remocoes.slice(0, 40),
+    totalAdicoes: adicoes.length,
+    totalRemocoes: remocoes.length,
+  };
+}
+
+async function gerarMonitorHelp(message, user) {
+  const links = extrairLinksDoTexto(message);
+  const urlAlvo = links[0] || "";
+  if (!urlAlvo) {
+    return {
+      titulo: "Monitor de sites",
+      resumo: "Preciso de uma URL completa para checar. Manda no formato https://exemplo.com e eu comparo com o último snapshot salvo.",
+      url: "",
+      primeiraVez: false,
+      mudou: false,
+      tituloPagina: "",
+      status: 0,
+      erro: "nenhuma URL detectada na mensagem",
+      ultimaChecagem: null,
+      adicoes: [],
+      remocoes: [],
+      totalAdicoes: 0,
+      totalRemocoes: 0,
+    };
+  }
+
+  res.write?.(""); // noop
+  const leitura = await lerUrlUnica(urlAlvo);
+  const agora = Date.now();
+  if (!leitura.ok) {
+    return {
+      titulo: "Monitor de sites — falha ao ler a página",
+      resumo: "Não consegui baixar a página agora. Status " + leitura.status + " (" + leitura.error + "). Tenta de novo mais tarde.",
+      url: urlAlvo,
+      primeiraVez: false,
+      mudou: false,
+      tituloPagina: "",
+      status: leitura.status,
+      erro: leitura.error,
+      ultimaChecagem: agora,
+      adicoes: [],
+      remocoes: [],
+      totalAdicoes: 0,
+      totalRemocoes: 0,
+    };
+  }
+
+  const conteudo = (leitura.texto || "").slice(0, 60000);
+  const hashNovo = hashConteudo(conteudo);
+  const antigo = carregarSnapshot(urlAlvo);
+  const ehPrimeira = !antigo || !antigo.hash;
+
+  if (ehPrimeira) {
+    salvarSnapshot(urlAlvo, { url: urlAlvo, hash: hashNovo, texto: conteudo, titulo: leitura.titulo || "", status: leitura.status, ts: agora });
+    return {
+      titulo: "Monitor de sites — baseline salvo",
+      resumo: "Salvei o snapshot inicial dessa página. Da próxima vez que você pedir pra checar, eu comparo com esse baseline e te aviso se mudou.",
+      url: urlAlvo,
+      primeiraVez: true,
+      mudou: false,
+      tituloPagina: leitura.titulo || "",
+      status: leitura.status,
+      erro: null,
+      ultimaChecagem: agora,
+      adicoes: [],
+      remocoes: [],
+      totalAdicoes: 0,
+      totalRemocoes: 0,
+    };
+  }
+
+  const mudou = hashNovo !== antigo.hash;
+  if (!mudou) {
+    salvarSnapshot(urlAlvo, { url: urlAlvo, hash: hashNovo, texto: conteudo, titulo: leitura.titulo || antigo.titulo || "", status: leitura.status, ts: agora });
+    return {
+      titulo: "Monitor de sites — sem alterações",
+      resumo: "Comparei com o último snapshot (" + new Date(antigo.ts).toLocaleString("pt-BR") + ") e a página está igual. Nenhuma mudança detectada.",
+      url: urlAlvo,
+      primeiraVez: false,
+      mudou: false,
+      tituloPagina: leitura.titulo || "",
+      status: leitura.status,
+      erro: null,
+      ultimaChecagem: agora,
+      adicoes: [],
+      remocoes: [],
+      totalAdicoes: 0,
+      totalRemocoes: 0,
+    };
+  }
+
+  const diff = diffTexto(antigo.texto || "", conteudo);
+  salvarSnapshot(urlAlvo, { url: urlAlvo, hash: hashNovo, texto: conteudo, titulo: leitura.titulo || antigo.titulo || "", status: leitura.status, ts: agora });
+  return {
+    titulo: "Monitor de sites — alteração detectada",
+    resumo: "A página mudou desde o último snapshot (" + new Date(antigo.ts).toLocaleString("pt-BR") + "). Diferença: +" + diff.totalAdicoes + " trecho(s) adicionado(s), -" + diff.totalRemocoes + " removido(s).",
+    url: urlAlvo,
+    primeiraVez: false,
+    mudou: true,
+    tituloPagina: leitura.titulo || "",
+    status: leitura.status,
+    erro: null,
+    ultimaChecagem: agora,
+    adicoes: diff.adicoes,
+    remocoes: diff.remocoes,
+    totalAdicoes: diff.totalAdicoes,
+    totalRemocoes: diff.totalRemocoes,
+  };
+}
+
 // ===== Tool Calling =====
 const TOOLS_CATALOG = [
   {
@@ -1111,9 +1396,7 @@ const TOOLS_CATALOG = [
       description: "Pesquisa na internet (DuckDuckGo, fallback Wikipedia) e devolve até 6 resultados com título, URL e resumo. Use quando precisar de informação atual ou fontes.",
       parameters: {
         type: "object",
-        properties: {
-          query: { type: "string", description: "Termos de busca." },
-        },
+        properties: { query: { type: "string", description: "Termos de busca." } },
         required: ["query"],
       },
     },
@@ -1125,9 +1408,7 @@ const TOOLS_CATALOG = [
       description: "Baixa uma URL, extrai título, descrição e texto limpo. Use quando o usuário mandar um link específico ou o web_search trouxer uma URL que valha a pena ler por completo.",
       parameters: {
         type: "object",
-        properties: {
-          url: { type: "string", description: "URL http(s) completa." },
-        },
+        properties: { url: { type: "string", description: "URL http(s) completa." } },
         required: ["url"],
       },
     },
@@ -1139,9 +1420,7 @@ const TOOLS_CATALOG = [
       description: "Executa uma expressão matemática simples (soma, subtração, multiplicação, divisão, potência, parênteses). Use para contas que não valem fazer de cabeça.",
       parameters: {
         type: "object",
-        properties: {
-          expression: { type: "string", description: "Expressão matemática, ex: (12*7+3)/2" },
-        },
+        properties: { expression: { type: "string", description: "Expressão matemática, ex: (12*7+3)/2" } },
         required: ["expression"],
       },
     },
@@ -1167,13 +1446,7 @@ const TOOLS_CATALOG = [
     function: {
       name: "hash_sha256",
       description: "Calcula o SHA-256 hex de um texto.",
-      parameters: {
-        type: "object",
-        properties: {
-          text: { type: "string" },
-        },
-        required: ["text"],
-      },
+      parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
     },
   },
   {
@@ -1181,11 +1454,7 @@ const TOOLS_CATALOG = [
     function: {
       name: "base64_encode",
       description: "Codifica um texto em Base64 (UTF-8).",
-      parameters: {
-        type: "object",
-        properties: { text: { type: "string" } },
-        required: ["text"],
-      },
+      parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
     },
   },
   {
@@ -1193,11 +1462,7 @@ const TOOLS_CATALOG = [
     function: {
       name: "base64_decode",
       description: "Decodifica um texto Base64 para UTF-8.",
-      parameters: {
-        type: "object",
-        properties: { text: { type: "string" } },
-        required: ["text"],
-      },
+      parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
     },
   },
   {
@@ -1205,11 +1470,7 @@ const TOOLS_CATALOG = [
     function: {
       name: "json_format",
       description: "Recebe uma string JSON (possivelmente bagunçada) e devolve o JSON indentado em 2 espaços, se for válido.",
-      parameters: {
-        type: "object",
-        properties: { text: { type: "string" } },
-        required: ["text"],
-      },
+      parameters: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
     },
   },
   {
@@ -1217,11 +1478,7 @@ const TOOLS_CATALOG = [
     function: {
       name: "read_attached_file",
       description: "Lê um arquivo anexado pelo usuário nesta mensagem pelo nome. Use quando precisar do conteúdo completo de um arquivo específico em vez do bloco resumido.",
-      parameters: {
-        type: "object",
-        properties: { name: { type: "string", description: "Nome (ou parte do nome) do arquivo anexado." } },
-        required: ["name"],
-      },
+      parameters: { type: "object", properties: { name: { type: "string", description: "Nome (ou parte do nome) do arquivo anexado." } }, required: ["name"] },
     },
   },
 ];
@@ -1274,9 +1531,8 @@ async function executarFerramenta(nome, args, ctx) {
     }
     if (nome === "base64_decode") {
       const t = String(args?.text || "");
-      try {
-        return { ok: true, text: Buffer.from(t, "base64").toString("utf8") };
-      } catch (e) { return { ok: false, error: "base64 inválido" }; }
+      try { return { ok: true, text: Buffer.from(t, "base64").toString("utf8") }; }
+      catch (e) { return { ok: false, error: "base64 inválido" }; }
     }
     if (nome === "json_format") {
       const t = String(args?.text || "");
@@ -1332,6 +1588,8 @@ app.get("/api/health", async (_req, res) => {
     deteccaoDeIntencao: true,
     contextoLongoPrazo: true,
     toolCalling: true,
+    assistenteDeploy: true,
+    monitorDeSites: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -1405,6 +1663,12 @@ Contexto de longo prazo:
 Tool Calling:
 - Você tem ferramentas internas à disposição (web_search, read_url, run_calc, now, random_uuid, hash_sha256, base64_encode, base64_decode, json_format, read_attached_file). Use-as quando precisar de informação real, cálculo, transformação ou leitura de arquivo específico. Não invente resultados; chame a ferramenta e baseie a resposta no retorno.
 - Depois que a ferramenta responder, siga com a resposta final ao usuário usando o resultado.
+
+Assistente de deploy:
+- Quando o usuário pedir plano de deploy, publicação, hospedagem ou configuração de CI/CD, o backend já gera um cartão estruturado com plataforma, arquivos, variáveis de ambiente, passos e comandos. Você só complementa com uma frase curta.
+
+Monitor de sites:
+- Quando o usuário pedir para monitorar/acompanhar uma URL ou avisar quando uma página mudar, o backend já baixa a página, salva um snapshot e devolve o cartão com o resultado da comparação. Você só complementa com uma frase curta.
 
 Assistente Git:
 - Quando o usuário mandar um comando Git, um diff, um status ou pedir ajuda com commit, o backend já gera um cartão estruturado com explicação, riscos, alternativas e sugestão de comando/commit. Você só complementa com uma frase curta quando fizer sentido.
@@ -1761,6 +2025,38 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
 
   const siteAtivo = detectarPedidoDeSite(message);
 
+  const rotaDeploy = rota === "deploy" || (!continueFrom && !siteAtivo && !image && !arquivos.length && message && detectarPedidoDeploy(message) && rota === "chat");
+  if (rotaDeploy && !continueFrom) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Montando o plano de deploy..." })}\n\n`);
+      const deployCard = await gerarDeployHelp(message, reqUser);
+      const legenda = deployCard.resumo || ("Plano de deploy: " + deployCard.titulo);
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ deployCard, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) {
+      console.error("erro gerarDeployHelp:", e);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui montar o plano de deploy agora. Tenta de novo com o stack e a plataforma em texto." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    }
+  }
+
+  const rotaMonitor = rota === "monitor" || (!continueFrom && !siteAtivo && !image && !arquivos.length && message && /monitora|monitorar|acompanha|verifica se mudou|checa se mudou|o que mudou/i.test(message) && leituraLinks.paginas.length > 0);
+  if (rotaMonitor && !continueFrom) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Comparando com o último snapshot..." })}\n\n`);
+      const monitorCard = await gerarMonitorHelp(message, reqUser);
+      const legenda = monitorCard.resumo || ("Monitor de sites: " + monitorCard.titulo);
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ monitorCard, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) {
+      console.error("erro gerarMonitorHelp:", e);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui checar esse site agora. Tenta de novo com a URL completa." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    }
+  }
+
   const rotaGit = rota === "git" || (!continueFrom && !siteAtivo && !image && !arquivos.length && message && detectarPedidoGit(message) && rota === "chat");
   if (rotaGit && !continueFrom) {
     try {
@@ -1897,12 +2193,10 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     while (rodada < MAX_TOOL_ROUNDS && !sucesso) {
       rodada++;
       let respTool = null;
-      let modeloUsado = null;
       for (const modelo of modelosComTool) {
         try {
           const r = await tentarToolCall(modelo, mensagensTool, TOOLS_CATALOG);
           respTool = r;
-          modeloUsado = modelo;
           break;
         } catch (e) {
           ultimoErro = e?.error?.message || e?.message || String(e);
