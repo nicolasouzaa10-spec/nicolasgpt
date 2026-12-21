@@ -28,7 +28,7 @@ const client = new OpenAI({
   },
 });
 
-app.use(express.json({ limit: "30mb" }));
+app.use(express.json({ limit: "40mb" }));
 
 // ===== Persistência (Supabase REST) =====
 const SECRET = process.env.SESSION_SECRET || "nicolasgpt-dev-secret-troque-no-render";
@@ -454,6 +454,28 @@ function montarBlocoLeituraDeLinks(leitura) {
   return partes.join("\n");
 }
 
+// ===== Leitor de arquivos =====
+const MAX_ARQUIVOS_POR_MSG = 6;
+const MAX_CHARS_POR_ARQUIVO = 40000;
+
+function montarBlocoArquivos(files) {
+  if (!Array.isArray(files) || !files.length) return "";
+  const partes = [];
+  partes.push("\n\n=== ARQUIVOS ANEXADOS PELO USUÁRIO ===");
+  partes.push("O usuário anexou os arquivos abaixo na mensagem. Use o conteúdo real deles como fonte principal. Se o pedido depender de trechos específicos, cite o nome do arquivo. Nunca invente conteúdo que não esteja no arquivo; se algum vier vazio ou cortado, avise.");
+  files.slice(0, MAX_ARQUIVOS_POR_MSG).forEach((f, i) => {
+    const nome = (f && f.name) ? String(f.name).slice(0, 160) : ("arquivo-" + (i + 1));
+    const mime = (f && f.mime) ? String(f.mime) : "application/octet-stream";
+    const size = f && typeof f.size === "number" ? f.size : null;
+    let txt = (f && typeof f.text === "string") ? f.text : "";
+    if (txt.length > MAX_CHARS_POR_ARQUIVO) txt = txt.slice(0, MAX_CHARS_POR_ARQUIVO) + "\n...(cortado em " + MAX_CHARS_POR_ARQUIVO + " caracteres)";
+    partes.push(`\n--- ARQUIVO ${i + 1}: ${nome} (${mime}${size !== null ? ", " + size + " bytes" : ""}) ---`);
+    partes.push(txt || "(conteúdo vazio)");
+  });
+  partes.push("=== FIM DOS ARQUIVOS ANEXADOS ===\n");
+  return partes.join("\n");
+}
+
 // ===== Gerador de apresentações =====
 function detectarPedidoDeApresentacao(message) {
   if (!message) return false;
@@ -751,6 +773,7 @@ app.get("/api/health", async (_req, res) => {
     leitorDeLinks: true,
     geradorDeApresentacoes: true,
     geradorDeApis: true,
+    leitorDeArquivos: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -786,7 +809,7 @@ function detectarModoRaciocinio(message) {
   return m.length >= 180 && (m.includes("como") || m.includes("por") || m.includes("erro") || m.includes("bug"));
 }
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user, leituraLinks) {
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user, leituraLinks, arquivos) {
   const perfil = user ? `\n\nUsuário autenticado: ${user.name} (${user.email}). ${user.bio ? "Bio: " + user.bio : ""}` : "";
   const base = `
 Você é o NicolasGPT.
@@ -809,6 +832,10 @@ Leitor de links:
 - Se o usuário mandar um ou mais links, o backend extrai o texto real das páginas e injeta neste prompt na seção "LEITOR DE LINKS".
 - Use esse conteúdo como fonte da resposta. Resuma, responda perguntas, compare páginas, critique o que o usuário pedir, sempre citando o link.
 - Se um link falhar na leitura, diga qual falhou e por quê; não invente conteúdo para ele.
+
+Leitura de arquivos:
+- Se o usuário anexar arquivos de texto, código, JSON, CSV, MD, XML ou HTML, o backend extrai o conteúdo e injeta neste prompt na seção "ARQUIVOS ANEXADOS PELO USUÁRIO".
+- Use o conteúdo real dos arquivos como fonte principal da resposta. Cite o nome do arquivo quando fizer sentido, aponte linhas ou trechos específicos, não invente nada fora do que está lá.
 
 Criação de sites:
 - Quando o pedido for site, página web, landing page, portfólio, loja, painel ou app web, devolva em UM ÚNICO bloco \`\`\`html com HTML, CSS e JS embutidos.
@@ -851,11 +878,12 @@ Memória inteligente:
   }
 
   let blocoLinks = montarBlocoLeituraDeLinks(leituraLinks);
+  let blocoArquivos = montarBlocoArquivos(arquivos);
   let blocoSite = siteAtivo ? `\n\nModo Criador de Sites ATIVADO. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html.` : "";
   let blocoMudanca = mudouAssunto ? `\n\nATENÇÃO: mudou de assunto. Trate como tópico novo, sem arrastar o antigo.` + (resumoAnterior ? `\n(Resumo do tema anterior: ${resumoAnterior})` : "") : "";
   let blocoRaciocinio = raciocinioAtivo ? `\n\nMODO RACIOCÍNIO ATIVADO: comece com bloco [PENSAMENTO: análise passo a passo, hipóteses, verificação, decisão]\nDepois entregue a resposta final limpa.` : "";
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoLinks + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoArquivos + blocoLinks + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
 }
 
 function montarConteudoUsuario(message, image, historicoRecente) {
@@ -1010,11 +1038,12 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
   try {
     const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
     const image = req.body?.image || null;
+    const arquivos = Array.isArray(req.body?.files) ? req.body.files : [];
     const personalidade = req.body?.personality || "tecnica";
     const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
     const usarPesquisa = Boolean(req.body?.search);
     const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
-    if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
+    if (!message && !image && !arquivos.length) return res.status(400).json({ error: "mensagem vazia" });
     if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
     const leituraLinks = message ? await lerLinksDoTexto(message) : { ativo: false, links: [], paginas: [] };
@@ -1029,7 +1058,7 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
 
     const siteAtivo = detectarPedidoDeSite(message);
     const raciocinioAtivo = detectarModoRaciocinio(message);
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, req.user, leituraLinks);
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, req.user, leituraLinks, arquivos);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
@@ -1040,7 +1069,7 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
       try {
         const completion = await tentarModelo(modelo, messages, false);
         const reply = completion?.choices?.[0]?.message?.content;
-        if (reply && reply.trim()) return res.json({ reply, model: modelo, personality: personalidade, sources: pesquisa.resultados, topicChanged: mudouAssunto, reasoning: raciocinioAtivo, linksLidos: leituraLinks.paginas.map((p) => ({ url: p.url, ok: p.ok, titulo: p.titulo, status: p.status })) });
+        if (reply && reply.trim()) return res.json({ reply, model: modelo, personality: personalidade, sources: pesquisa.resultados, topicChanged: mudouAssunto, reasoning: raciocinioAtivo, linksLidos: leituraLinks.paginas.map((p) => ({ url: p.url, ok: p.ok, titulo: p.titulo, status: p.status })), arquivosLidos: arquivos.map((f) => ({ name: f.name, size: f.size, chars: (f.text || "").length })) });
         ultimoErro = "resposta vazia";
       } catch (e) { ultimoErro = e?.error?.message || e?.message || String(e); console.error(`modelo ${modelo} falhou:`, ultimoErro); }
     }
@@ -1054,11 +1083,12 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
 app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   const message = typeof req.body?.message === "string" ? req.body.message.trim() : "";
   const image = req.body?.image || null;
+  const arquivos = Array.isArray(req.body?.files) ? req.body.files : [];
   const personalidade = req.body?.personality || "tecnica";
   const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
   const usarPesquisa = Boolean(req.body?.search);
   const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
-  if (!message && !image) return res.status(400).json({ error: "mensagem vazia" });
+  if (!message && !image && !arquivos.length) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
   const reqUser = req.user;
@@ -1169,6 +1199,11 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     }
   }
 
+  if (arquivos.length) {
+    res.write(`data: ${JSON.stringify({ status: "Lendo " + arquivos.length + " arquivo(s)..." })}\n\n`);
+    res.write(`data: ${JSON.stringify({ arquivosLidos: arquivos.map((f) => ({ name: f.name, size: f.size, chars: (f.text || "").length })) })}\n\n`);
+  }
+
   let pesquisa = { ativa: false, resultados: [] };
   if (usarPesquisa && message) {
     try {
@@ -1195,7 +1230,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     if (u && u.text) resumoAnterior = u.text.slice(0, 120);
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks, arquivos);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
