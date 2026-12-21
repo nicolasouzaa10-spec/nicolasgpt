@@ -193,6 +193,17 @@
   .git-copy:hover { background: rgba(148,163,184,0.25); }
   .git-copy.copied { background: rgba(74,222,128,0.2); border-color: rgba(74,222,128,0.6); color: #86efac; }
 
+  .tool-card { margin: 8px 0; border: 1px solid rgba(148,163,184,0.35); border-radius: 10px; background: #0b1018; overflow: hidden; }
+  .tool-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  .tool-icon { width: 22px; height: 22px; border-radius: 6px; background: rgba(148,163,184,0.2); color: #cbd5e1; display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
+  .tool-name { font-size: 12px; font-weight: 700; color: #cbd5e1; }
+  .tool-args { font-size: 11px; color: #8c94ab; font-family: 'Cascadia Code', Consolas, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tool-body { padding: 8px 10px; font-size: 11.5px; color: #cfe3ff; font-family: 'Cascadia Code', Consolas, monospace; white-space: pre-wrap; word-break: break-word; max-height: 140px; overflow-y: auto; }
+  .tool-status { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; margin-left: auto; }
+  .tool-status.run { color: #facc15; }
+  .tool-status.ok { color: #86efac; }
+  .tool-status.err { color: #fca5a5; }
+
   .topic-divider { display: flex; align-items: center; gap: 8px; margin: 6px 0; color: #6ea8ff; font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; }
   .topic-divider::before, .topic-divider::after { content: ""; flex: 1; height: 1px; background: rgba(110,168,255,0.25); }
 
@@ -1415,6 +1426,58 @@ function montarBlocoPensamento(pensamento) {
   return box;
 }
 
+function resumirArg(args) {
+  try {
+    const s = JSON.stringify(args);
+    return s.length > 80 ? s.slice(0, 77) + '...' : s;
+  } catch (e) { return ''; }
+}
+function resumirResultado(res) {
+  try {
+    const s = JSON.stringify(res);
+    return s.length > 300 ? s.slice(0, 297) + '...' : s;
+  } catch (e) { return String(res); }
+}
+function montarToolCard(tool) {
+  const card = document.createElement('div');
+  card.className = 'tool-card';
+  const head = document.createElement('div');
+  head.className = 'tool-head';
+  const ic = document.createElement('div');
+  ic.className = 'tool-icon';
+  ic.textContent = '⚙';
+  head.appendChild(ic);
+  const nm = document.createElement('div');
+  nm.className = 'tool-name';
+  nm.textContent = tool.name || 'tool';
+  head.appendChild(nm);
+  const args = document.createElement('div');
+  args.className = 'tool-args';
+  args.textContent = resumirArg(tool.arguments || {});
+  head.appendChild(args);
+  const st = document.createElement('div');
+  st.className = 'tool-status';
+  if (tool.result === undefined) {
+    st.classList.add('run');
+    st.textContent = 'executando';
+  } else if (tool.result && tool.result.ok === false) {
+    st.classList.add('err');
+    st.textContent = 'erro';
+  } else {
+    st.classList.add('ok');
+    st.textContent = 'ok';
+  }
+  head.appendChild(st);
+  card.appendChild(head);
+  if (tool.result !== undefined) {
+    const body = document.createElement('div');
+    body.className = 'tool-body';
+    body.textContent = resumirResultado(tool.result);
+    card.appendChild(body);
+  }
+  return card;
+}
+
 function criarBolhaUsuario(m, msgIndex) {
   const div = document.createElement('div');
   div.className = 'msg user';
@@ -1518,6 +1581,11 @@ function recriarMensagemBot(m) {
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
   if (m.pensamento) bubble.appendChild(montarBlocoPensamento(m.pensamento));
+  if (Array.isArray(m.toolsUsed) && m.toolsUsed.length) {
+    m.toolsUsed.forEach(function(t) {
+      bubble.appendChild(montarToolCard(t));
+    });
+  }
   bubble.innerHTML += '<div class="content"></div>';
   const contentEl = bubble.querySelector('.content');
   aplicarRender(contentEl, m.text || '');
@@ -1894,6 +1962,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
   let raciocinioDetectado = false;
   let reasoningBox = null;
   let reasoningBody = null;
+  let toolsUsadas = [];
+  const toolCardsById = {};
 
   abortControllerAtual = new AbortController();
   const controller = abortControllerAtual;
@@ -1928,6 +1998,43 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
     reasoningBox.appendChild(btn);
     reasoningBox.appendChild(reasoningBody);
     bubble.insertBefore(reasoningBox, bubble.firstChild);
+  }
+
+  function garantirContentEl() {
+    if (!contentEl) {
+      contentEl = document.createElement('div');
+      bubble.appendChild(contentEl);
+    }
+    return contentEl;
+  }
+
+  function registrarToolCall(tc) {
+    const id = tc.id || (tc.name + Math.random().toString(36).slice(2));
+    const item = { id: id, name: tc.name || '', arguments: tc.arguments || {}, result: undefined };
+    toolsUsadas.push(item);
+    const card = montarToolCard(item);
+    toolCardsById[id] = card;
+    const ce = garantirContentEl();
+    ce.appendChild(card);
+    chat.scrollTop = chat.scrollHeight;
+  }
+
+  function registrarToolResult(tr) {
+    const id = tr.id;
+    let item = toolsUsadas.find(function(t) { return t.id === id; });
+    if (!item) {
+      item = { id: id, name: tr.name || '', arguments: {}, result: tr.result };
+      toolsUsadas.push(item);
+    } else {
+      item.result = tr.result;
+    }
+    const cardAntigo = toolCardsById[id];
+    if (cardAntigo && cardAntigo.parentNode) cardAntigo.parentNode.removeChild(cardAntigo);
+    const cardNovo = montarToolCard(item);
+    toolCardsById[id] = cardNovo;
+    const ce = garantirContentEl();
+    ce.appendChild(cardNovo);
+    chat.scrollTop = chat.scrollHeight;
   }
 
   try {
@@ -2003,6 +2110,14 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
             if (boxAnterior) boxAnterior.remove();
             const fb = renderFontes(sourcesRecebidas);
             if (fb) contentEl.appendChild(fb);
+          }
+          if (j.tool_call) {
+            recebeuAlgo = true;
+            registrarToolCall(j.tool_call);
+          }
+          if (j.tool_result) {
+            recebeuAlgo = true;
+            registrarToolResult(j.tool_result);
           }
           if (j.delta) {
             if (!modoCoding && (j.delta.includes('```') || textoAcumulado.includes('```'))) entrarModoCoding();
@@ -2137,6 +2252,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         presentationData: apresentacaoGerada || null,
         apiData: apiGerada || null,
         gitData: gitGerado || null,
+        toolsUsed: toolsUsadas,
         sources: sourcesRecebidas,
         topicBreak: topicChanged,
         ts: Date.now()
@@ -2168,6 +2284,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
           presentationData: apresentacaoGerada || null,
           apiData: apiGerada || null,
           gitData: gitGerado || null,
+          toolsUsed: toolsUsadas,
           sources: sourcesRecebidas,
           topicBreak: topicChanged,
           interrupted: true,
@@ -2232,7 +2349,8 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
     search: pesquisaAtiva,
     history: historicoParaEnvio,
     longSummary: conv.longSummary || "",
-    longFacts: Array.isArray(conv.longFacts) ? conv.longFacts : []
+    longFacts: Array.isArray(conv.longFacts) ? conv.longFacts : [],
+    tools: true
   };
   try {
     await processarStreamChat(payload, conv, botDiv, bubble, linha);
@@ -2295,7 +2413,8 @@ async function enviar() {
     history: historicoParaEnvio,
     longSummary: conv.longSummary || "",
     longFacts: Array.isArray(conv.longFacts) ? conv.longFacts : [],
-    continueFrom: continueFrom
+    continueFrom: continueFrom,
+    tools: true
   };
   promptEl.value = '';
   promptEl.style.height = 'auto';
