@@ -476,6 +476,36 @@ function montarBlocoArquivos(files) {
   return partes.join("\n");
 }
 
+// ===== Continuação inteligente =====
+function detectarPedidoDeContinuacao(message) {
+  if (!message) return false;
+  const m = message.toLowerCase().trim();
+  const exato = /^(continu[ae]|continua\s+(da[ií]|de\s+onde|o\s+texto|o\s+script|o\s+c[oó]digo|a\s+resposta|isso|ai)|continua[!?.]*|continuar[!?.]*|continue[!?.]*|prossegue[!?.]*|prosseguir[!?.]*|vai[!?.]*|vai\s+em\s+frente[!?.]*|pode\s+continuar[!?.]*|pode\s+prosseguir[!?.]*|completa[!?.]*|complete[!?.]*|completar[!?.]*|termina[!?.]*|termine[!?.]*|terminar[!?.]*|mais[!?.]*|continue\s+da[ií][!?.]*|continue\s+de\s+onde\s+parou[!?.]*|segue[!?.]*|segue\s+o\s+baile[!?.]*|resto[!?.]*|o\s+resto[!?.]*|e\s+o\s+resto[!?.]*|manda\s+o\s+resto[!?.]*|manda\s+ver[!?.]*)$/i;
+  if (exato.test(m)) return true;
+  if (/^(continu|prossegu|complet|termin).*(resposta|texto|script|c[oó]digo|de\s+onde|parou|da[ií]|o\s+resto)/i.test(m)) return true;
+  if (/(continua|continue|prossegue|prossiga|completa|complete|termina|termine)\s+(da[ií]|de\s+onde\s+parou|o\s+que\s+faltou|o\s+resto)/i.test(m)) return true;
+  return false;
+}
+
+function montarBlocoContinuacao(continueFrom) {
+  if (!continueFrom || !continueFrom.text) return "";
+  const txt = String(continueFrom.text);
+  const corte = txt.length > 20000 ? txt.slice(-20000) : txt;
+  const partes = [];
+  partes.push("\n\n=== CONTINUAÇÃO INTELIGENTE ===");
+  partes.push("O usuário está pedindo para CONTINUAR uma resposta que foi interrompida. Abaixo está o texto parcial já produzido. Continue EXATAMENTE de onde parou, sem repetir o começo, sem reescrever o que já está escrito, sem começar do zero, sem re-explicar o contexto. Se a última frase estiver cortada no meio, complete a frase naturalmente antes de seguir.");
+  partes.push("Se o texto parcial estiver dentro de um bloco de código (``` aberto), continue de dentro do bloco com a mesma linguagem, mantendo o código consistente e fechando o bloco quando terminar.");
+  partes.push("Se o texto parcial estiver no meio de uma lista ou tabela, continue a numeração/estrutura de onde parou.");
+  partes.push("Não escreva introdução do tipo 'claro, continuando' nem comentário meta. Apenas o texto continuado a partir do último caractere.");
+  partes.push("Texto parcial já produzido (fim do trecho):");
+  partes.push("<<<INICIO_PARCIAL>>>");
+  partes.push(corte);
+  partes.push("<<<FIM_PARCIAL>>>");
+  partes.push("Continue a partir daqui.");
+  partes.push("=== FIM DA CONTINUAÇÃO INTELIGENTE ===\n");
+  return partes.join("\n");
+}
+
 // ===== Gerador de apresentações =====
 function detectarPedidoDeApresentacao(message) {
   if (!message) return false;
@@ -874,6 +904,7 @@ app.get("/api/health", async (_req, res) => {
     geradorDeApis: true,
     leitorDeArquivos: true,
     assistenteGit: true,
+    continuacaoInteligente: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -909,7 +940,7 @@ function detectarModoRaciocinio(message) {
   return m.length >= 180 && (m.includes("como") || m.includes("por") || m.includes("erro") || m.includes("bug"));
 }
 
-function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user, leituraLinks, arquivos) {
+function montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, user, leituraLinks, arquivos, continueFrom) {
   const perfil = user ? `\n\nUsuário autenticado: ${user.name} (${user.email}). ${user.bio ? "Bio: " + user.bio : ""}` : "";
   const base = `
 Você é o NicolasGPT.
@@ -936,6 +967,9 @@ Leitor de links:
 Leitura de arquivos:
 - Se o usuário anexar arquivos de texto, código, JSON, CSV, MD, XML ou HTML, o backend extrai o conteúdo e injeta neste prompt na seção "ARQUIVOS ANEXADOS PELO USUÁRIO".
 - Use o conteúdo real dos arquivos como fonte principal da resposta. Cite o nome do arquivo quando fizer sentido, aponte linhas ou trechos específicos, não invente nada fora do que está lá.
+
+Continuação inteligente:
+- Se o usuário pedir para continuar uma resposta interrompida, o backend injeta o texto parcial na seção "CONTINUAÇÃO INTELIGENTE". Retome exatamente do ponto onde parou, sem repetir o início, sem reescrever o que já está escrito. Complete a frase cortada se houver. Se estava dentro de um bloco de código, continue de dentro do bloco mantendo a linguagem.
 
 Assistente Git:
 - Quando o usuário mandar um comando Git, um diff, um status ou pedir ajuda com commit, o backend já gera um cartão estruturado com explicação, riscos, alternativas e sugestão de comando/commit. Você só complementa com uma frase curta quando fizer sentido.
@@ -982,11 +1016,12 @@ Memória inteligente:
 
   let blocoLinks = montarBlocoLeituraDeLinks(leituraLinks);
   let blocoArquivos = montarBlocoArquivos(arquivos);
+  let blocoContinuacao = montarBlocoContinuacao(continueFrom);
   let blocoSite = siteAtivo ? `\n\nModo Criador de Sites ATIVADO. Entregue uma página web completa, polida, responsiva e autocontida em um único bloco \`\`\`html.` : "";
   let blocoMudanca = mudouAssunto ? `\n\nATENÇÃO: mudou de assunto. Trate como tópico novo, sem arrastar o antigo.` + (resumoAnterior ? `\n(Resumo do tema anterior: ${resumoAnterior})` : "") : "";
   let blocoRaciocinio = raciocinioAtivo ? `\n\nMODO RACIOCÍNIO ATIVADO: comece com bloco [PENSAMENTO: análise passo a passo, hipóteses, verificação, decisão]\nDepois entregue a resposta final limpa.` : "";
 
-  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoArquivos + blocoLinks + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
+  return base + "\n\n" + estilo.trim() + blocoMemoria + blocoContinuacao + blocoArquivos + blocoLinks + blocoPesquisa + blocoSite + blocoRaciocinio + blocoMudanca;
 }
 
 function montarConteudoUsuario(message, image, historicoRecente) {
@@ -1161,7 +1196,8 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
 
     const siteAtivo = detectarPedidoDeSite(message);
     const raciocinioAtivo = detectarModoRaciocinio(message);
-    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, req.user, leituraLinks, arquivos);
+    const continueFrom = req.body?.continueFrom || null;
+    const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, req.user, leituraLinks, arquivos, continueFrom);
     const messages = [
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
@@ -1210,9 +1246,17 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   const raciocinioAtivo = detectarModoRaciocinio(message);
   if (raciocinioAtivo) res.write(`data: ${JSON.stringify({ reasoningStart: true })}\n\n`);
 
+  const continueFrom = req.body?.continueFrom && typeof req.body.continueFrom.text === "string"
+    ? { text: req.body.continueFrom.text, original: req.body.continueFrom.original || "" }
+    : null;
+
+  if (continueFrom) {
+    res.write(`data: ${JSON.stringify({ continuation: true })}\n\n`);
+  }
+
   const siteAtivo = detectarPedidoDeSite(message);
 
-  const vaiGerarGit = !siteAtivo && !image && !arquivos.length && message && detectarPedidoGit(message);
+  const vaiGerarGit = !continueFrom && !siteAtivo && !image && !arquivos.length && message && detectarPedidoGit(message);
   if (vaiGerarGit) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Consultando o assistente Git..." })}\n\n`);
@@ -1228,7 +1272,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     }
   }
 
-  const vaiGerarApi = !siteAtivo && !image && message && detectarPedidoDeApi(message) && !detectarPedidoDeSite(message);
+  const vaiGerarApi = !continueFrom && !siteAtivo && !image && message && detectarPedidoDeApi(message) && !detectarPedidoDeSite(message);
   if (vaiGerarApi) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Desenhando a estrutura da API..." })}\n\n`);
@@ -1244,7 +1288,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     }
   }
 
-  const vaiGerarApresentacao = !siteAtivo && !image && message && detectarPedidoDeApresentacao(message);
+  const vaiGerarApresentacao = !continueFrom && !siteAtivo && !image && message && detectarPedidoDeApresentacao(message);
   if (vaiGerarApresentacao) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Montando os slides da apresentação..." })}\n\n`);
@@ -1260,7 +1304,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     }
   }
 
-  const vaiGerarVideo = !siteAtivo && !image && message && detectarPedidoDeVideo(message);
+  const vaiGerarVideo = !continueFrom && !siteAtivo && !image && message && detectarPedidoDeVideo(message);
   if (vaiGerarVideo) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Gerando cenas do vídeo..." })}\n\n`);
@@ -1272,7 +1316,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     } catch (e) { console.error("erro gerarVideo:", e); res.write(`data: ${JSON.stringify({ delta: "Não consegui gerar o vídeo agora. Tenta de novo." })}\n\n`); res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return; }
   }
 
-  const vaiGerarThumb = !siteAtivo && !image && message && detectarGeracaoThumbnail(message);
+  const vaiGerarThumb = !continueFrom && !siteAtivo && !image && message && detectarGeracaoThumbnail(message);
   if (vaiGerarThumb) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Criando thumbnail 16:9..." })}\n\n`);
@@ -1289,7 +1333,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     } catch (e) { console.error("erro gerarThumbnail:", e); }
   }
 
-  const vaiGerarImagem = !siteAtivo && !image && message && detectarGeracaoImagem(message);
+  const vaiGerarImagem = !continueFrom && !siteAtivo && !image && message && detectarGeracaoImagem(message);
   if (vaiGerarImagem) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Gerando imagem..." })}\n\n`);
@@ -1307,7 +1351,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   }
 
   let leituraLinks = { ativo: false, links: [], paginas: [] };
-  if (message) {
+  if (message && !continueFrom) {
     const links = extrairLinksDoTexto(message);
     if (links.length) {
       try {
@@ -1324,7 +1368,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   }
 
   let pesquisa = { ativa: false, resultados: [] };
-  if (usarPesquisa && message) {
+  if (usarPesquisa && message && !continueFrom) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Pesquisando na internet..." })}\n\n`);
       const resultados = await pesquisarWeb(message);
@@ -1333,7 +1377,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     } catch (e) { console.error("erro pesquisa:", e); pesquisa = { ativa: true, resultados: [] }; }
   }
 
-  const pediuImagem = image && detectarPedidoDeImagem(message);
+  const pediuImagem = !continueFrom && image && detectarPedidoDeImagem(message);
   if (pediuImagem) {
     try {
       const dataUrl = `data:${image.mime};base64,${image.base64}`;
@@ -1349,7 +1393,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     if (u && u.text) resumoAnterior = u.text.slice(0, 120);
   }
 
-  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks, arquivos);
+  const systemPrompt = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks, arquivos, continueFrom);
   const messages = [
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
