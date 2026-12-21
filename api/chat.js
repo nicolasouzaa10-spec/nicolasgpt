@@ -589,6 +589,7 @@ Regras:
       const completion = await client.chat.completions.create({
         model: modelo,
         temperature: 0.6,
+        max_tokens: 4096,
         messages: [
           { role: "system", content: system },
           { role: "user", content: userMsg },
@@ -755,6 +756,7 @@ Regras:
       const completion = await client.chat.completions.create({
         model: modelo,
         temperature: 0.4,
+        max_tokens: 4096,
         messages: [
           { role: "system", content: system },
           { role: "user", content: userMsg },
@@ -851,6 +853,7 @@ Regras por tipo:
       const completion = await client.chat.completions.create({
         model: modelo,
         temperature: 0.3,
+        max_tokens: 4096,
         messages: [
           { role: "system", content: system },
           { role: "user", content: userMsg },
@@ -882,12 +885,18 @@ Regras por tipo:
 
 // ===== Helpers IA =====
 const MODELOS_VISAO = [
-  "google/gemini-2.0-flash-exp:free",
-  "google/gemini-2.5-flash-lite-preview-06-17:free",
-  "openai/gpt-4o-mini",
-  "meta-llama/llama-3.2-11b-vision-instruct",
+  "google/gemma-3-27b-it:free",
+  "qwen/qwen3.6-plus:free",
 ];
-const MODELO_TEXTO = process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat";
+const MODELO_TEXTO = process.env.OPENROUTER_MODEL || "deepseek/deepseek-chat-v3:free";
+const MODELOS_TEXTO_FALLBACK = [
+  "qwen/qwen3-coder:free",
+  "meta-llama/llama-3.3-70b-instruct:free",
+  "openai/gpt-oss-120b:free",
+  "nvidia/nemotron-3-super-120b-a12b:free",
+  "openrouter/free",
+];
+const MAX_TOKENS_PADRAO = 4096;
 
 app.get("/api/health", async (_req, res) => {
   let contas = -1;
@@ -1153,7 +1162,7 @@ async function pesquisarWeb(query) {
 }
 
 async function tentarModelo(modelo, messages, stream) {
-  return await client.chat.completions.create({ model: modelo, temperature: 0.7, stream, messages });
+  return await client.chat.completions.create({ model: modelo, temperature: 0.7, max_tokens: MAX_TOKENS_PADRAO, stream, messages });
 }
 
 // ===== Bloqueio sem login =====
@@ -1203,7 +1212,7 @@ app.post("/api/chat", exigirLogin, async (req, res) => {
       { role: "system", content: systemPrompt },
       { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
     ];
-    const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_VISAO];
+    const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
     let ultimoErro = "erro desconhecido";
     for (const modelo of modelos) {
       try {
@@ -1399,7 +1408,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     { role: "system", content: systemPrompt },
     { role: "user", content: montarConteudoUsuario(message, image, historicoRecente) },
   ];
-  const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_VISAO];
+  const modelos = image ? MODELOS_VISAO : [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
   let sucesso = false, ultimoErro = "erro desconhecido";
 
   for (const modelo of modelos) {
