@@ -35,7 +35,7 @@
   .user .bubble { background: #161925; border: 1px solid rgba(255,255,255,0.07); color: #eef1f7; border-bottom-right-radius: 6px; }
   .bot .bubble { background: #121622; border: 1px solid rgba(255,255,255,0.06); color: #dfe5f2; border-bottom-left-radius: 6px; padding-top: 10px; }
 
-  /* Cabeçalho de marca da resposta */
+  /* Marca da resposta */
   .bot-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; padding-bottom: 9px; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: normal; }
   .bot-brand-logo { width: 26px; height: 26px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(56,189,248,0.55)); }
   .bot-brand-logo svg { width: 100%; height: 100%; display: block; }
@@ -313,20 +313,20 @@
       <div class="brand-logo" aria-hidden="true">
         <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
           <defs>
-            <linearGradient id="ngBlue" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id="ngH1" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stop-color="#67e8f9"/>
               <stop offset="50%" stop-color="#3b82f6"/>
               <stop offset="100%" stop-color="#1d4ed8"/>
             </linearGradient>
-            <linearGradient id="ngCyan" x1="0" y1="0" x2="1" y2="1">
+            <linearGradient id="ngH2" x1="0" y1="0" x2="1" y2="1">
               <stop offset="0%" stop-color="#67e8f9"/>
               <stop offset="100%" stop-color="#2563eb"/>
             </linearGradient>
           </defs>
-          <circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngBlue)" stroke-width="2.4" opacity="0.9"/>
-          <polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngBlue)"/>
-          <polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngCyan)"/>
-          <polygon points="30,76 38,68 52,84 30,84" fill="url(#ngCyan)"/>
+          <circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngH1)" stroke-width="2.4" opacity="0.9"/>
+          <polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngH1)"/>
+          <polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngH2)"/>
+          <polygon points="30,76 38,68 52,84 30,84" fill="url(#ngH2)"/>
         </svg>
       </div>
       <div>
@@ -349,17 +349,7 @@
     <button class="persona-btn" data-persona="adolescente">Adolescente</button>
   </div>
 
-  <div class="chat" id="chat">
-    <div class="msg bot">
-      <div class="bubble">
-        <div class="bot-brand">
-          <div class="bot-brand-logo"><svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ngB1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#67e8f9"/><stop offset="50%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient><linearGradient id="ngC1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngB1)" stroke-width="3" opacity="0.9"/><polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngB1)"/><polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngC1)"/><polygon points="30,76 38,68 52,84 30,84" fill="url(#ngC1)"/></svg></div>
-          <span class="bot-brand-name">NICOLASGPT</span>
-        </div>
-        Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.
-      </div>
-    </div>
-  </div>
+  <div class="chat" id="chat"></div>
 
   <div class="input-area">
     <div class="attach-preview" id="attachPreview">
@@ -509,6 +499,7 @@ let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
 let enviando = false;
 let abortControllerAtual = null;
 let ultimoParcial = null;
+let marcaUid = 0;
 
 const TOKEN_KEY = 'nicolasgpt_token';
 let tokenAtual = localStorage.getItem(TOKEN_KEY) || null;
@@ -516,8 +507,27 @@ let usuarioAtual = null;
 let contaTabAtiva = 'login';
 
 function marcaBotHtml() {
+  marcaUid++;
+  const g1 = 'ngB' + marcaUid;
+  const g2 = 'ngC' + marcaUid;
   return `<div class="bot-brand">
-    <div class="bot-brand-logo"><svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ngB${Math.random().toString(36).slice(2,7)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#67e8f9"/><stop offset="50%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient><linearGradient id="ngC${Math.random().toString(36).slice(2,7)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngB)" stroke-width="3" opacity="0.9"/><polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngB)"/><polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngC)"/><polygon points="30,76 38,68 52,84 30,84" fill="url(#ngC)"/></svg></div>
+    <div class="bot-brand-logo"><svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="${g1}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#67e8f9"/>
+          <stop offset="50%" stop-color="#3b82f6"/>
+          <stop offset="100%" stop-color="#1d4ed8"/>
+        </linearGradient>
+        <linearGradient id="${g2}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#67e8f9"/>
+          <stop offset="100%" stop-color="#2563eb"/>
+        </linearGradient>
+      </defs>
+      <circle cx="60" cy="60" r="54" fill="none" stroke="url(#${g1})" stroke-width="3" opacity="0.9"/>
+      <polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#${g1})"/>
+      <polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#${g2})"/>
+      <polygon points="30,76 38,68 52,84 30,84" fill="url(#${g2})"/>
+    </svg></div>
     <span class="bot-brand-name">NICOLASGPT</span>
   </div>`;
 }
