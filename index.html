@@ -24,16 +24,23 @@
   .persona-btn { background: #111420; border: 1px solid rgba(255,255,255,0.09); color: #8c94ab; padding: 6px 12px; border-radius: 999px; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; transition: .2s; }
   .persona-btn:hover { border-color: rgba(110,168,255,0.45); color: #bfd3ff; }
   .persona-btn.active { background: rgba(110,168,255,0.18); border-color: rgba(110,168,255,0.65); color: #9fc6ff; box-shadow: 0 0 0 1px rgba(110,168,255,0.25); }
-  .chat { flex: 1; overflow-y: auto; padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 14px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
+  .chat { flex: 1; overflow-y: auto; padding: 12px 18px 18px; display: flex; flex-direction: column; gap: 16px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,0.12) transparent; }
   .chat::-webkit-scrollbar { width: 4px; }
   .chat::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
-  .msg { max-width: 90%; animation: rise .25s ease; }
+  .msg { max-width: 92%; animation: rise .25s ease; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
   .msg.user { align-self: flex-end; }
   .msg.bot { align-self: flex-start; }
   .bubble { padding: 13px 16px; border-radius: 16px; font-size: 15px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
   .user .bubble { background: #161925; border: 1px solid rgba(255,255,255,0.07); color: #eef1f7; border-bottom-right-radius: 6px; }
-  .bot .bubble { background: #121622; border: 1px solid rgba(255,255,255,0.06); color: #dfe5f2; border-bottom-left-radius: 6px; }
+  .bot .bubble { background: #121622; border: 1px solid rgba(255,255,255,0.06); color: #dfe5f2; border-bottom-left-radius: 6px; padding-top: 10px; }
+
+  /* Cabeçalho de marca da resposta */
+  .bot-brand { display: flex; align-items: center; gap: 9px; margin-bottom: 10px; padding-bottom: 9px; border-bottom: 1px solid rgba(255,255,255,0.06); white-space: normal; }
+  .bot-brand-logo { width: 26px; height: 26px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(56,189,248,0.55)); }
+  .bot-brand-logo svg { width: 100%; height: 100%; display: block; }
+  .bot-brand-name { font-size: 13px; font-weight: 800; letter-spacing: 2px; background: linear-gradient(90deg, #4be3ff, #6ea8ff, #38bdf8); -webkit-background-clip: text; background-clip: text; color: transparent; text-transform: uppercase; }
+
   .code-wrap { position: relative; margin: 10px 0; background: #080a10; border: 1px solid rgba(110,231,255,0.22); border-radius: 10px; overflow: hidden; }
   .code-wrap pre { background: transparent; border: none; border-radius: 0; padding: 34px 12px 12px; margin: 0; overflow-x: auto; font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace; font-size: 13px; line-height: 1.5; color: #a9e6ff; white-space: pre; }
   .copy-code-btn { position: absolute; top: 8px; right: 8px; background: rgba(16,20,32,0.95); border: 1px solid rgba(110,231,255,0.3); color: #8bb8ff; padding: 5px 10px; border-radius: 8px; font-size: 11.5px; font-weight: 600; cursor: pointer; display: flex; align-items: center; gap: 5px; transition: .2s; z-index: 2; }
@@ -297,24 +304,6 @@
   .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .profile-name { text-align: center; font-weight: 700; font-size: 16px; margin-top: 4px; }
   .profile-email { text-align: center; font-size: 12px; color: #7c8499; }
-
-  /* Splash overlay */
-  .splash { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 18px; background: radial-gradient(circle at 50% 45%, #0a1a2e 0%, #05070c 60%, #000 100%); }
-  .splash.show { display: flex; animation: splashFade .25s ease; }
-  .splash.out { animation: splashOut .35s ease forwards; }
-  @keyframes splashFade { from { opacity: 0; } to { opacity: 1; } }
-  @keyframes splashOut { to { opacity: 0; visibility: hidden; } }
-  .splash-logo { width: 140px; height: 140px; filter: drop-shadow(0 0 28px rgba(56,189,248,0.6)); animation: splashPulse 1.8s ease-in-out infinite; }
-  .splash-logo svg { width: 100%; height: 100%; display: block; }
-  @keyframes splashPulse {
-    0%, 100% { transform: scale(1); filter: drop-shadow(0 0 22px rgba(56,189,248,0.5)); }
-    50% { transform: scale(1.04); filter: drop-shadow(0 0 36px rgba(56,189,248,0.8)); }
-  }
-  .splash-name { font-size: 28px; font-weight: 800; letter-spacing: 6px; background: linear-gradient(90deg, #4be3ff, #6ea8ff, #38bdf8); -webkit-background-clip: text; background-clip: text; color: transparent; text-transform: uppercase; }
-  .splash-sub { font-size: 12px; letter-spacing: 2px; color: #7c8499; text-transform: uppercase; }
-  .splash-bar { width: 180px; height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
-  .splash-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #7b6cff); animation: splashBar 0.9s ease forwards; }
-  @keyframes splashBar { from { width: 0%; } to { width: 100%; } }
 </style>
 </head>
 <body>
@@ -325,8 +314,8 @@
         <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
           <defs>
             <linearGradient id="ngBlue" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stop-color="#4be3ff"/>
-              <stop offset="55%" stop-color="#3b82f6"/>
+              <stop offset="0%" stop-color="#67e8f9"/>
+              <stop offset="50%" stop-color="#3b82f6"/>
               <stop offset="100%" stop-color="#1d4ed8"/>
             </linearGradient>
             <linearGradient id="ngCyan" x1="0" y1="0" x2="1" y2="1">
@@ -334,7 +323,7 @@
               <stop offset="100%" stop-color="#2563eb"/>
             </linearGradient>
           </defs>
-          <circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngBlue)" stroke-width="3" opacity="0.9"/>
+          <circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngBlue)" stroke-width="2.4" opacity="0.9"/>
           <polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngBlue)"/>
           <polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngCyan)"/>
           <polygon points="30,76 38,68 52,84 30,84" fill="url(#ngCyan)"/>
@@ -362,7 +351,13 @@
 
   <div class="chat" id="chat">
     <div class="msg bot">
-      <div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div>
+      <div class="bubble">
+        <div class="bot-brand">
+          <div class="bot-brand-logo"><svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ngB1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#67e8f9"/><stop offset="50%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient><linearGradient id="ngC1" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngB1)" stroke-width="3" opacity="0.9"/><polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngB1)"/><polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngC1)"/><polygon points="30,76 38,68 52,84 30,84" fill="url(#ngC1)"/></svg></div>
+          <span class="bot-brand-name">NICOLASGPT</span>
+        </div>
+        Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.
+      </div>
     </div>
   </div>
 
@@ -384,31 +379,6 @@
       <button id="send">Enviar</button>
     </div>
   </div>
-</div>
-
-<div class="splash" id="splash">
-  <div class="splash-logo">
-    <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="ngBlueS" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#4be3ff"/>
-          <stop offset="55%" stop-color="#3b82f6"/>
-          <stop offset="100%" stop-color="#1d4ed8"/>
-        </linearGradient>
-        <linearGradient id="ngCyanS" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#67e8f9"/>
-          <stop offset="100%" stop-color="#2563eb"/>
-        </linearGradient>
-      </defs>
-      <circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngBlueS)" stroke-width="3" opacity="0.9"/>
-      <polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngBlueS)"/>
-      <polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngCyanS)"/>
-      <polygon points="30,76 38,68 52,84 30,84" fill="url(#ngCyanS)"/>
-    </svg>
-  </div>
-  <div class="splash-name">NICOLASGPT</div>
-  <div class="splash-sub">carregando resposta</div>
-  <div class="splash-bar"><div class="splash-bar-fill"></div></div>
 </div>
 
 <div class="history-overlay" id="historyOverlay"></div>
@@ -531,7 +501,6 @@ const accountClose = document.getElementById('accountClose');
 const accountTabs = document.getElementById('accountTabs');
 const accountBody = document.getElementById('accountBody');
 const accountTitle = document.getElementById('accountTitle');
-const splashEl = document.getElementById('splash');
 
 let imagemAnexada = null;
 let arquivosAnexados = [];
@@ -546,28 +515,11 @@ let tokenAtual = localStorage.getItem(TOKEN_KEY) || null;
 let usuarioAtual = null;
 let contaTabAtiva = 'login';
 
-function mostrarSplash() {
-  return new Promise(function(resolve) {
-    if (!splashEl) { resolve(); return; }
-    splashEl.classList.remove('out');
-    splashEl.classList.add('show');
-    // reinicia a barra
-    const bar = splashEl.querySelector('.splash-bar-fill');
-    if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; }
-    let encerrado = false;
-    function fechar() {
-      if (encerrado) return;
-      encerrado = true;
-      splashEl.classList.add('out');
-      setTimeout(function() {
-        splashEl.classList.remove('show');
-        splashEl.classList.remove('out');
-        resolve();
-      }, 320);
-    }
-    const t = setTimeout(fechar, 950);
-    splashEl.onclick = function() { clearTimeout(t); fechar(); };
-  });
+function marcaBotHtml() {
+  return `<div class="bot-brand">
+    <div class="bot-brand-logo"><svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg"><defs><linearGradient id="ngB${Math.random().toString(36).slice(2,7)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#67e8f9"/><stop offset="50%" stop-color="#3b82f6"/><stop offset="100%" stop-color="#1d4ed8"/></linearGradient><linearGradient id="ngC${Math.random().toString(36).slice(2,7)}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="#67e8f9"/><stop offset="100%" stop-color="#2563eb"/></linearGradient></defs><circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngB)" stroke-width="3" opacity="0.9"/><polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngB)"/><polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngC)"/><polygon points="30,76 38,68 52,84 30,84" fill="url(#ngC)"/></svg></div>
+    <span class="bot-brand-name">NICOLASGPT</span>
+  </div>`;
 }
 
 function detectarPedidoDeContinuacaoFront(texto) {
@@ -1958,6 +1910,7 @@ function recriarMensagemBot(m) {
   div.className = 'msg bot';
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
+  bubble.innerHTML += marcaBotHtml();
   if (m.pensamento) bubble.appendChild(montarBlocoPensamento(m.pensamento));
   if (Array.isArray(m.toolsUsed) && m.toolsUsed.length) {
     m.toolsUsed.forEach(function(t) {
@@ -2008,7 +1961,7 @@ function abrirConversa(id) {
   localStorage.setItem(ACTIVE_CHAT_KEY, id);
   chat.innerHTML = '';
   if (!conv.messages.length) {
-    chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
+    chat.innerHTML = '<div class="msg bot"><div class="bubble">' + marcaBotHtml() + 'Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
   } else {
     conv.messages.forEach(function(m, idx) {
       if (m.topicBreak) {
@@ -2069,7 +2022,7 @@ historyOverlay.onclick = fecharDrawer;
 newChatBtn.onclick = function() {
   conversaAtualId = null;
   localStorage.removeItem(ACTIVE_CHAT_KEY);
-  chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
+  chat.innerHTML = '<div class="msg bot"><div class="bubble">' + marcaBotHtml() + 'Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
   fecharDrawer();
   renderHistoryList();
   promptEl.focus();
@@ -2080,7 +2033,7 @@ clearHistoryBtn.onclick = function() {
   conversaAtualId = null;
   localStorage.removeItem(HISTORY_KEY);
   localStorage.removeItem(ACTIVE_CHAT_KEY);
-  chat.innerHTML = '<div class="msg bot"><div class="bubble">Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
+  chat.innerHTML = '<div class="msg bot"><div class="bubble">' + marcaBotHtml() + 'Oi! Pode falar comigo do seu jeito. Posso conversar ou ajudar a criar um script.</div></div>';
   renderHistoryList();
   if (tokenAtual) sincronizarParaServidor();
 };
@@ -2734,6 +2687,7 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
   const botDiv = addMsg('bot', '');
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
+  bubble.innerHTML += marcaBotHtml();
   const linha = document.createElement('div');
   linha.className = 'thinking-line';
   linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando (0s)...</span>';
@@ -2753,7 +2707,6 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
     tools: true
   };
   try {
-    await mostrarSplash();
     await processarStreamChat(payload, conv, botDiv, bubble, linha);
   } finally {
     enviando = false;
@@ -2829,6 +2782,7 @@ async function enviar() {
   const botDiv = addMsg('bot', '');
   const bubble = document.createElement('div');
   bubble.className = 'bubble';
+  bubble.innerHTML += marcaBotHtml();
   const linha = document.createElement('div');
   linha.className = 'thinking-line';
   linha.innerHTML = '<span class="dot-pulse"></span><span id="thinking-text">Pensando (0s)...</span>';
@@ -2836,7 +2790,6 @@ async function enviar() {
   botDiv.appendChild(bubble);
   chat.scrollTop = chat.scrollHeight;
   try {
-    await mostrarSplash();
     await processarStreamChat(payload, conv, botDiv, bubble, linha);
   } finally {
     enviando = false;
