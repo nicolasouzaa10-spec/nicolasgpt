@@ -767,10 +767,29 @@ function extrairQtdSlides(message, padrao = 8) {
 
 function extrairJsonDeTexto(texto) {
   if (!texto) return null;
-  const limpo = String(texto).replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
+  let limpo = String(texto).replace(/```json\s*/gi, "").replace(/```\s*/g, "").trim();
   const primeiro = limpo.indexOf("{");
-  const ultimo = limpo.lastIndexOf("}");
-  if (primeiro === -1 || ultimo === -1 || ultimo <= primeiro) return null;
+  let ultimo = limpo.lastIndexOf("}");
+  if (primeiro === -1) return null;
+  if (ultimo <= primeiro) {
+    // Tenta fechar chaves parênteses manualmente (JSON truncado)
+    let depth = 0, inStr = false, esc = false;
+    for (let i = primeiro; i < limpo.length; i++) {
+      const c = limpo[i];
+      if (inStr) {
+        if (esc) esc = false;
+        else if (c === "\\") esc = true;
+        else if (c === '"') inStr = false;
+      } else {
+        if (c === '"') inStr = true;
+        else if (c === "{") depth++;
+        else if (c === "}") depth--;
+      }
+    }
+    if (inStr) limpo += '"';
+    while (depth > 0) { limpo += "}"; depth--; }
+    ultimo = limpo.lastIndexOf("}");
+  }
   const candidato = limpo.slice(primeiro, ultimo + 1);
   try { return JSON.parse(candidato); } catch (e) { return null; }
 }
@@ -1135,6 +1154,40 @@ function extrairContextoDeploy(message) {
   return { plataforma, stack, trecho };
 }
 
+function planoDeployFallback(message, ctx) {
+  const plataforma = ctx.plataforma || (/(?:node|express|api|backend)/i.test(message) ? "Render" : "Vercel");
+  const stack = ctx.stack || "Node.js";
+  return {
+    titulo: "Plano de deploy — " + plataforma,
+    resumo: "Plano padrão para publicar um projeto " + stack + " no " + plataforma + ".",
+    plataforma: plataforma,
+    stack: stack,
+    arquivos: [
+      { nome: "package.json", motivo: "Definir scripts de build e start.", conteudo: '{\n  "scripts": {\n    "start": "node index.js",\n    "build": "echo build ok"\n  }\n}' },
+      { nome: "Procfile", motivo: "Declarar o comando de start no Render/Railway.", conteudo: "web: node index.js" },
+      { nome: ".env.example", motivo: "Listar as variáveis esperadas em produção.", conteudo: "PORT=3000\nOPENROUTER_API_KEY=sua-chave" },
+    ],
+    variaveis_ambiente: [
+      { nome: "PORT", obrigatoria: false, descricao: "Porta em que o servidor escuta (Render injeta automaticamente)." },
+      { nome: "NODE_ENV", obrigatoria: true, descricao: "Definir como production." },
+    ],
+    passos: [
+      "Suba o código para um repositório no GitHub.",
+      "No painel do " + plataforma + ", clique em New → Web Service e conecte o repositório.",
+      "Configure Build Command e Start Command (ou deixe o " + plataforma + " detectar pelo package.json).",
+      "Adicione as variáveis de ambiente (PORT, NODE_ENV, etc.) na aba Environment.",
+      "Clique em Create/Deploy e acompanhe o log de build.",
+      "Depois do deploy, teste a URL pública fornecida pelo " + plataforma + ".",
+    ],
+    comandos: "npm install\nnpm start",
+    riscos: [
+      "Sem Persistent Disk, dados gravados em arquivo local somem a cada deploy/sleep.",
+      "Confira se o servidor escuta em 0.0.0.0 e na porta process.env.PORT.",
+    ],
+    observacoes: "Este plano é um fallback gerado localmente porque o modelo não respondeu. Tente de novo para um plano mais detalhado.",
+  };
+}
+
 async function gerarDeployHelp(message, user) {
   const ctx = extrairContextoDeploy(message);
   const nomeUsuario = user && user.name ? user.name : "";
@@ -1189,8 +1242,8 @@ Regras:
     try {
       const completion = await client.chat.completions.create({
         model: modelo,
-        temperature: 0.3,
-        max_tokens: 4096,
+        temperature: 0.2,
+        max_tokens: 6000,
         messages: [
           { role: "system", content: system },
           { role: "user", content: userMsg },
@@ -1201,7 +1254,7 @@ Regras:
       if (parsed && typeof parsed === "object") {
         parsed.titulo = parsed.titulo || "Plano de deploy";
         parsed.resumo = parsed.resumo || "";
-        parsed.plataforma = parsed.plataforma || ctx.plataforma || "Vercel";
+        parsed.plataforma = parsed.plataforma || ctx.plataforma || "Render";
         parsed.stack = parsed.stack || ctx.stack || "";
         parsed.arquivos = Array.isArray(parsed.arquivos) ? parsed.arquivos.slice(0, 10).map((a) => ({
           nome: String((a && a.nome) || "").slice(0, 80),
@@ -1217,15 +1270,18 @@ Regras:
         parsed.comandos = typeof parsed.comandos === "string" ? parsed.comandos.slice(0, 1500) : "";
         parsed.riscos = Array.isArray(parsed.riscos) ? parsed.riscos.slice(0, 8).map((r) => String(r).slice(0, 300)) : [];
         parsed.observacoes = typeof parsed.observacoes === "string" ? parsed.observacoes.slice(0, 500) : "";
-        return parsed;
+        if (parsed.passos.length || parsed.arquivos.length || parsed.variaveis_ambiente.length) {
+          return parsed;
+        }
       }
-      ultimoErro = "JSON inválido do modelo";
+      ultimoErro = "JSON inválido ou vazio do modelo";
     } catch (e) {
       ultimoErro = e?.error?.message || e?.message || String(e);
       console.error(`deploy modelo ${modelo} falhou:`, ultimoErro);
     }
   }
-  throw new Error("não consegui gerar o plano de deploy: " + ultimoErro);
+  console.warn("deploy: todos os modelos falharam, usando fallback local. motivo:", ultimoErro);
+  return planoDeployFallback(message, ctx);
 }
 
 // ===== Monitor de sites =====
@@ -1303,7 +1359,6 @@ async function gerarMonitorHelp(message, user) {
     };
   }
 
-  res.write?.(""); // noop
   const leitura = await lerUrlUnica(urlAlvo);
   const agora = Date.now();
   if (!leitura.ok) {
@@ -2036,7 +2091,8 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
       res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
     } catch (e) {
       console.error("erro gerarDeployHelp:", e);
-      res.write(`data: ${JSON.stringify({ delta: "Não consegui montar o plano de deploy agora. Tenta de novo com o stack e a plataforma em texto." })}\n\n`);
+      res.write(`data: ${JSON.stringify({ deployError: String(e?.message || e) })}\n\n`);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui montar o plano de deploy agora. Motivo: " + String(e?.message || e) })}\n\n`);
       res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
     }
   }
@@ -2052,7 +2108,8 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
       res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
     } catch (e) {
       console.error("erro gerarMonitorHelp:", e);
-      res.write(`data: ${JSON.stringify({ delta: "Não consegui checar esse site agora. Tenta de novo com a URL completa." })}\n\n`);
+      res.write(`data: ${JSON.stringify({ monitorError: String(e?.message || e) })}\n\n`);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui checar esse site agora. Motivo: " + String(e?.message || e) })}\n\n`);
       res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
     }
   }
