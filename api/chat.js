@@ -1102,6 +1102,200 @@ Regras por tipo:
   throw new Error("não consegui explicar o Git: " + ultimoErro);
 }
 
+// ===== Tool Calling =====
+const TOOLS_CATALOG = [
+  {
+    type: "function",
+    function: {
+      name: "web_search",
+      description: "Pesquisa na internet (DuckDuckGo, fallback Wikipedia) e devolve até 6 resultados com título, URL e resumo. Use quando precisar de informação atual ou fontes.",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "Termos de busca." },
+        },
+        required: ["query"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_url",
+      description: "Baixa uma URL, extrai título, descrição e texto limpo. Use quando o usuário mandar um link específico ou o web_search trouxer uma URL que valha a pena ler por completo.",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "URL http(s) completa." },
+        },
+        required: ["url"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "run_calc",
+      description: "Executa uma expressão matemática simples (soma, subtração, multiplicação, divisão, potência, parênteses). Use para contas que não valem fazer de cabeça.",
+      parameters: {
+        type: "object",
+        properties: {
+          expression: { type: "string", description: "Expressão matemática, ex: (12*7+3)/2" },
+        },
+        required: ["expression"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "now",
+      description: "Devolve data/hora atual em ISO 8601 no fuso do servidor e em UTC.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "random_uuid",
+      description: "Gera um UUID v4 aleatório.",
+      parameters: { type: "object", properties: {} },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "hash_sha256",
+      description: "Calcula o SHA-256 hex de um texto.",
+      parameters: {
+        type: "object",
+        properties: {
+          text: { type: "string" },
+        },
+        required: ["text"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "base64_encode",
+      description: "Codifica um texto em Base64 (UTF-8).",
+      parameters: {
+        type: "object",
+        properties: { text: { type: "string" } },
+        required: ["text"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "base64_decode",
+      description: "Decodifica um texto Base64 para UTF-8.",
+      parameters: {
+        type: "object",
+        properties: { text: { type: "string" } },
+        required: ["text"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "json_format",
+      description: "Recebe uma string JSON (possivelmente bagunçada) e devolve o JSON indentado em 2 espaços, se for válido.",
+      parameters: {
+        type: "object",
+        properties: { text: { type: "string" } },
+        required: ["text"],
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "read_attached_file",
+      description: "Lê um arquivo anexado pelo usuário nesta mensagem pelo nome. Use quando precisar do conteúdo completo de um arquivo específico em vez do bloco resumido.",
+      parameters: {
+        type: "object",
+        properties: { name: { type: "string", description: "Nome (ou parte do nome) do arquivo anexado." } },
+        required: ["name"],
+      },
+    },
+  },
+];
+
+function calcSegura(expression) {
+  if (typeof expression !== "string") return { ok: false, error: "expressão inválida" };
+  const limpa = expression.replace(/[^0-9+\-*/().%\s]/g, "");
+  if (!limpa || limpa.length > 200) return { ok: false, error: "expressão recusada" };
+  try {
+    const valor = Function('"use strict"; return (' + limpa + ');')();
+    if (typeof valor !== "number" || !isFinite(valor)) return { ok: false, error: "resultado inválido" };
+    return { ok: true, expression: limpa, result: valor };
+  } catch (e) {
+    return { ok: false, error: e?.message || "erro ao calcular" };
+  }
+}
+
+async function executarFerramenta(nome, args, ctx) {
+  try {
+    if (nome === "web_search") {
+      const q = String(args?.query || "").trim();
+      if (!q) return { ok: false, error: "query vazia" };
+      const r = await pesquisarWeb(q);
+      return { ok: true, query: q, results: r };
+    }
+    if (nome === "read_url") {
+      const u = String(args?.url || "").trim();
+      if (!u) return { ok: false, error: "url vazia" };
+      const p = await lerUrlUnica(u);
+      return { ok: p.ok, url: p.url || u, titulo: p.titulo || "", descricao: p.descricao || "", texto: (p.texto || "").slice(0, 8000), status: p.status, error: p.error || null };
+    }
+    if (nome === "run_calc") {
+      return calcSegura(args?.expression || "");
+    }
+    if (nome === "now") {
+      const d = new Date();
+      return { ok: true, iso: d.toISOString(), local: d.toString(), timezoneOffsetMin: d.getTimezoneOffset() };
+    }
+    if (nome === "random_uuid") {
+      return { ok: true, uuid: crypto.randomUUID() };
+    }
+    if (nome === "hash_sha256") {
+      const t = String(args?.text || "");
+      const h = crypto.createHash("sha256").update(t, "utf8").digest("hex");
+      return { ok: true, sha256: h, length: t.length };
+    }
+    if (nome === "base64_encode") {
+      const t = String(args?.text || "");
+      return { ok: true, base64: Buffer.from(t, "utf8").toString("base64") };
+    }
+    if (nome === "base64_decode") {
+      const t = String(args?.text || "");
+      try {
+        return { ok: true, text: Buffer.from(t, "base64").toString("utf8") };
+      } catch (e) { return { ok: false, error: "base64 inválido" }; }
+    }
+    if (nome === "json_format") {
+      const t = String(args?.text || "");
+      try { return { ok: true, formatted: JSON.stringify(JSON.parse(t), null, 2) }; }
+      catch (e) { return { ok: false, error: "JSON inválido" }; }
+    }
+    if (nome === "read_attached_file") {
+      const nome = String(args?.name || "").trim().toLowerCase();
+      const arquivos = Array.isArray(ctx?.arquivos) ? ctx.arquivos : [];
+      const achado = arquivos.find((f) => String(f.name || "").toLowerCase().includes(nome));
+      if (!achado) return { ok: false, error: "arquivo não encontrado entre os anexados", disponiveis: arquivos.map((f) => f.name) };
+      return { ok: true, name: achado.name, size: achado.size || 0, mime: achado.mime || "text/plain", text: String(achado.text || "").slice(0, 20000) };
+    }
+    return { ok: false, error: "ferramenta desconhecida: " + nome };
+  } catch (e) {
+    return { ok: false, error: e?.message || "erro ao executar ferramenta" };
+  }
+}
+
 // ===== Helpers IA =====
 const MODELOS_VISAO = [
   "google/gemma-3-27b-it:free",
@@ -1116,6 +1310,7 @@ const MODELOS_TEXTO_FALLBACK = [
   "openrouter/free",
 ];
 const MAX_TOKENS_PADRAO = 4096;
+const MAX_TOOL_ROUNDS = 5;
 
 app.get("/api/health", async (_req, res) => {
   let contas = -1;
@@ -1136,6 +1331,7 @@ app.get("/api/health", async (_req, res) => {
     continuacaoInteligente: true,
     deteccaoDeIntencao: true,
     contextoLongoPrazo: true,
+    toolCalling: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -1205,6 +1401,10 @@ Continuação inteligente:
 Contexto de longo prazo:
 - Você pode receber um "resumo rolante" das partes antigas da conversa e um bloco de fatos conhecidos sobre o usuário. Use isso como memória real: não peça ao usuário para repetir o que já está no resumo ou nos fatos, e não contradiga o que já foi decidido. Se a resposta atual contradizer o resumo, avise o usuário antes de mudar o rumo.
 - Se você aprender um fato estável novo sobre o usuário (nome, projeto, preferência durável, restrição), adicione no final EXATAMENTE: [FATOS: {"chave":"valor"}]. Máximo 1 bloco de fatos por resposta, com até 3 chaves curtas. Nunca mencione esse bloco na conversa.
+
+Tool Calling:
+- Você tem ferramentas internas à disposição (web_search, read_url, run_calc, now, random_uuid, hash_sha256, base64_encode, base64_decode, json_format, read_attached_file). Use-as quando precisar de informação real, cálculo, transformação ou leitura de arquivo específico. Não invente resultados; chame a ferramenta e baseie a resposta no retorno.
+- Depois que a ferramenta responder, siga com a resposta final ao usuário usando o resultado.
 
 Assistente Git:
 - Quando o usuário mandar um comando Git, um diff, um status ou pedir ajuda com commit, o backend já gera um cartão estruturado com explicação, riscos, alternativas e sugestão de comando/commit. Você só complementa com uma frase curta quando fizer sentido.
@@ -1387,8 +1587,18 @@ async function pesquisarWeb(query) {
   return resultados.slice(0, 6);
 }
 
-async function tentarModelo(modelo, messages, stream) {
-  return await client.chat.completions.create({ model: modelo, temperature: 0.7, max_tokens: MAX_TOKENS_PADRAO, stream, messages });
+async function tentarModelo(modelo, messages, stream, tools) {
+  const payload = { model: modelo, temperature: 0.7, max_tokens: MAX_TOKENS_PADRAO, stream, messages };
+  if (Array.isArray(tools) && tools.length) {
+    payload.tools = tools;
+    payload.tool_choice = "auto";
+  }
+  return await client.chat.completions.create(payload);
+}
+
+async function tentarToolCall(modelo, messages, tools) {
+  const payload = { model: modelo, temperature: 0.7, max_tokens: MAX_TOKENS_PADRAO, messages, tools, tool_choice: "auto" };
+  return await client.chat.completions.create(payload);
 }
 
 // ===== Bloqueio sem login =====
@@ -1467,6 +1677,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   const memorias = Array.isArray(req.body?.memories) ? req.body.memories : [];
   const usarPesquisa = Boolean(req.body?.search);
   const historicoRecente = Array.isArray(req.body?.history) ? req.body.history : [];
+  const usarFerramentas = req.body?.tools === undefined ? true : Boolean(req.body.tools);
   if (!message && !image && !arquivos.length) return res.status(400).json({ error: "mensagem vazia" });
   if (!apiKey) return res.status(503).json({ error: "OPENROUTER_API_KEY não configurada" });
 
@@ -1546,7 +1757,7 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   try {
     res.write(`data: ${JSON.stringify({ intent: intencaoInfo.intencao, intentConfidence: intencaoInfo.confianca, route: rota })}\n\n`);
   } catch (_) {}
-  console.log(`intencao: ${intencaoInfo.intencao} (${intencaoInfo.confianca.toFixed(2)}) -> rota: ${rota} | hist=${historicoCurto.length} antigos=${separado.antigos.length} resumo=${resumoLongo.length}c fatos=${fatosLongo.length}`);
+  console.log(`intencao: ${intencaoInfo.intencao} (${intencaoInfo.confianca.toFixed(2)}) -> rota: ${rota} | hist=${historicoCurto.length} antigos=${separado.antigos.length} resumo=${resumoLongo.length}c fatos=${fatosLongo.length} tools=${usarFerramentas}`);
 
   const siteAtivo = detectarPedidoDeSite(message);
 
@@ -1679,18 +1890,83 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   let sucesso = false, ultimoErro = "erro desconhecido";
   let textoAcumuladoFinal = "";
 
-  for (const modelo of modelos) {
-    if (sucesso) break;
-    try {
-      const stream = await tentarModelo(modelo, messages, true);
-      let recebeuDelta = false;
-      for await (const chunk of stream) {
-        const delta = chunk?.choices?.[0]?.delta?.content;
-        if (delta) { recebeuDelta = true; textoAcumuladoFinal += delta; res.write(`data: ${JSON.stringify({ delta })}\n\n`); }
+  if (usarFerramentas && !image) {
+    let modelosComTool = [...modelos];
+    let rodada = 0;
+    let mensagensTool = [...messages];
+    while (rodada < MAX_TOOL_ROUNDS && !sucesso) {
+      rodada++;
+      let respTool = null;
+      let modeloUsado = null;
+      for (const modelo of modelosComTool) {
+        try {
+          const r = await tentarToolCall(modelo, mensagensTool, TOOLS_CATALOG);
+          respTool = r;
+          modeloUsado = modelo;
+          break;
+        } catch (e) {
+          ultimoErro = e?.error?.message || e?.message || String(e);
+          console.error(`tool call modelo ${modelo} falhou:`, ultimoErro);
+        }
       }
-      if (recebeuDelta) { sucesso = true; res.write("data: [DONE]\n\n"); res.end(); break; }
-      else { ultimoErro = `modelo ${modelo} respondeu vazio`; console.error(ultimoErro); }
-    } catch (e) { ultimoErro = e?.error?.message || e?.message || String(e); console.error(`modelo ${modelo} falhou no stream:`, ultimoErro); }
+      if (!respTool) break;
+      const choice = respTool?.choices?.[0];
+      const msg = choice?.message || {};
+      if (Array.isArray(msg.tool_calls) && msg.tool_calls.length) {
+        mensagensTool.push({ role: "assistant", content: msg.content || null, tool_calls: msg.tool_calls });
+        for (const tc of msg.tool_calls) {
+          const nome = tc?.function?.name || "";
+          let args = {};
+          try { args = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {}; } catch (e) { args = { _raw: tc?.function?.arguments || "" }; }
+          try {
+            res.write(`data: ${JSON.stringify({ tool_call: { id: tc.id, name: nome, arguments: args } })}\n\n`);
+          } catch (_) {}
+          const resultado = await executarFerramenta(nome, args, { arquivos, reqUser, message });
+          try {
+            res.write(`data: ${JSON.stringify({ tool_result: { id: tc.id, name: nome, result: resultado } })}\n\n`);
+          } catch (_) {}
+          mensagensTool.push({ role: "tool", tool_call_id: tc.id, name: nome, content: JSON.stringify(resultado) });
+        }
+        continue;
+      }
+      const conteudo = msg.content || "";
+      if (conteudo.trim()) {
+        textoAcumuladoFinal = conteudo;
+        const semPensamento = (() => {
+          const m = conteudo.match(/\[PENSAMENTO:\s*([\s\S]*?)\]/i);
+          return m ? conteudo.replace(m[0], "").trim() : conteudo;
+        })();
+        const chunkSize = 140;
+        for (let i = 0; i < semPensamento.length; i += chunkSize) {
+          const pedaco = semPensamento.slice(i, i + chunkSize);
+          res.write(`data: ${JSON.stringify({ delta: pedaco })}\n\n`);
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        sucesso = true;
+        break;
+      }
+      ultimoErro = "modelo respondeu sem tool_call e sem texto";
+      break;
+    }
+    if (!sucesso) {
+      console.log(`tool calling não concluiu; caindo para stream normal (motivo: ${ultimoErro})`);
+    }
+  }
+
+  if (!sucesso) {
+    for (const modelo of modelos) {
+      if (sucesso) break;
+      try {
+        const stream = await tentarModelo(modelo, messages, true);
+        let recebeuDelta = false;
+        for await (const chunk of stream) {
+          const delta = chunk?.choices?.[0]?.delta?.content;
+          if (delta) { recebeuDelta = true; textoAcumuladoFinal += delta; res.write(`data: ${JSON.stringify({ delta })}\n\n`); }
+        }
+        if (recebeuDelta) { sucesso = true; res.write("data: [DONE]\n\n"); res.end(); break; }
+        else { ultimoErro = `modelo ${modelo} respondeu vazio`; console.error(ultimoErro); }
+      } catch (e) { ultimoErro = e?.error?.message || e?.message || String(e); console.error(`modelo ${modelo} falhou no stream:`, ultimoErro); }
+    }
   }
 
   if (!sucesso && continueFrom) {
@@ -1732,6 +2008,8 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
       res.write(`data: ${JSON.stringify({ delta: "(sem resposta do modelo — tente reformular em uma frase curta)" })}\n\n`);
       res.write("data: [DONE]\n\n"); res.end();
     } catch (_) {}
+  } else if (res.writableEnded === false) {
+    try { res.write("data: [DONE]\n\n"); res.end(); } catch (_) {}
   }
 });
 
