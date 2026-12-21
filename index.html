@@ -193,6 +193,38 @@
   .git-copy:hover { background: rgba(148,163,184,0.25); }
   .git-copy.copied { background: rgba(74,222,128,0.2); border-color: rgba(74,222,128,0.6); color: #86efac; }
 
+  .deploy-card { margin-top: 10px; border: 1px solid rgba(56,189,248,0.45); border-radius: 14px; overflow: hidden; background: #080a10; max-width: 100%; }
+  .deploy-head { padding: 12px 14px; background: radial-gradient(circle at 20% 20%, #112233 0%, #0b1018 70%); border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .deploy-title { font-size: 15px; font-weight: 800; color: #7dd3fc; margin-bottom: 4px; }
+  .deploy-resumo { font-size: 12px; color: #9fb0c6; line-height: 1.45; }
+  .deploy-badge { display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 3px 8px; border-radius: 999px; background: rgba(56,189,248,0.14); border: 1px solid rgba(56,189,248,0.4); color: #7dd3fc; margin-bottom: 8px; }
+  .deploy-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .deploy-sec { background: #0f1520; border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 10px 12px; }
+  .deploy-sec-title { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .4px; }
+  .deploy-sec-list { margin: 0; padding-left: 18px; color: #dfe5f2; font-size: 12.5px; line-height: 1.55; }
+  .deploy-sec-list li { margin-bottom: 3px; }
+  .deploy-arq { background: #0b1018; border: 1px solid rgba(255,255,255,0.07); border-radius: 8px; padding: 8px 10px; margin-bottom: 6px; }
+  .deploy-arq-nome { font-family: 'Cascadia Code', Consolas, monospace; font-size: 12px; color: #cfe3ff; }
+  .deploy-arq-motivo { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
+  .deploy-arq-conteudo { font-family: 'Cascadia Code', Consolas, monospace; font-size: 11px; color: #a9e6ff; background: #06090f; border-radius: 6px; padding: 6px 8px; margin-top: 6px; white-space: pre-wrap; word-break: break-word; max-height: 120px; overflow-y: auto; }
+  .deploy-codigo { background: #0b1018; border: 1px solid rgba(148,163,184,0.3); border-radius: 10px; padding: 10px 12px; position: relative; }
+  .deploy-codigo pre { margin: 0; font-family: 'Cascadia Code', Consolas, monospace; font-size: 12.5px; color: #e2e8f0; white-space: pre-wrap; word-break: break-word; padding-right: 46px; }
+
+  .monitor-card { margin-top: 10px; border: 1px solid rgba(245,158,11,0.45); border-radius: 14px; overflow: hidden; background: #080a10; max-width: 100%; }
+  .monitor-head { padding: 12px 14px; background: radial-gradient(circle at 20% 20%, #261d0c 0%, #0d0f12 70%); border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .monitor-title { font-size: 15px; font-weight: 800; color: #fbbf24; margin-bottom: 4px; }
+  .monitor-resumo { font-size: 12px; color: #cbd5e1; line-height: 1.45; }
+  .monitor-badge { display: inline-block; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .5px; padding: 3px 8px; border-radius: 999px; background: rgba(245,158,11,0.14); border: 1px solid rgba(245,158,11,0.4); color: #fbbf24; margin-bottom: 8px; }
+  .monitor-badge.mudou { background: rgba(74,222,128,0.14); border-color: rgba(74,222,128,0.45); color: #86efac; }
+  .monitor-badge.erro { background: rgba(248,113,113,0.14); border-color: rgba(248,113,113,0.45); color: #fca5a5; }
+  .monitor-body { padding: 12px 14px; display: flex; flex-direction: column; gap: 10px; }
+  .monitor-url { font-family: 'Cascadia Code', Consolas, monospace; font-size: 11.5px; color: #cfe3ff; word-break: break-all; }
+  .monitor-meta { font-size: 11.5px; color: #94a3b8; }
+  .monitor-diff { background: #0b1018; border: 1px solid rgba(255,255,255,0.07); border-radius: 10px; padding: 10px 12px; }
+  .monitor-diff-title { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 6px; text-transform: uppercase; letter-spacing: .4px; }
+  .monitor-add { color: #86efac; font-family: 'Cascadia Code', Consolas, monospace; font-size: 11.5px; line-height: 1.5; word-break: break-word; }
+  .monitor-rem { color: #fca5a5; font-family: 'Cascadia Code', Consolas, monospace; font-size: 11.5px; line-height: 1.5; word-break: break-word; }
+
   .tool-card { margin: 8px 0; border: 1px solid rgba(148,163,184,0.35); border-radius: 10px; background: #0b1018; overflow: hidden; }
   .tool-head { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-bottom: 1px solid rgba(255,255,255,0.06); }
   .tool-icon { width: 22px; height: 22px; border-radius: 6px; background: rgba(148,163,184,0.2); color: #cbd5e1; display: grid; place-items: center; font-size: 12px; flex-shrink: 0; }
@@ -1198,6 +1230,260 @@ function montarPlayerGit(gitCard) {
   return card;
 }
 
+function montarPlayerDeploy(deployCard) {
+  const card = document.createElement('div');
+  card.className = 'deploy-card';
+
+  const head = document.createElement('div');
+  head.className = 'deploy-head';
+  const badge = document.createElement('span');
+  badge.className = 'deploy-badge';
+  badge.textContent = 'Deploy · ' + (deployCard.plataforma || 'plano');
+  head.appendChild(badge);
+  const t = document.createElement('div');
+  t.className = 'deploy-title';
+  t.textContent = deployCard.titulo || 'Plano de deploy';
+  head.appendChild(t);
+  if (deployCard.resumo) {
+    const r = document.createElement('div');
+    r.className = 'deploy-resumo';
+    r.textContent = deployCard.resumo;
+    head.appendChild(r);
+  }
+  card.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'deploy-body';
+
+  if (deployCard.plataforma || deployCard.stack) {
+    const meta = document.createElement('div');
+    meta.className = 'deploy-sec';
+    const mt = document.createElement('div');
+    mt.className = 'deploy-sec-title';
+    mt.textContent = 'Plataforma e stack';
+    meta.appendChild(mt);
+    const ul = document.createElement('ul');
+    ul.className = 'deploy-sec-list';
+    if (deployCard.plataforma) { const li = document.createElement('li'); li.textContent = 'Plataforma: ' + deployCard.plataforma; ul.appendChild(li); }
+    if (deployCard.stack) { const li = document.createElement('li'); li.textContent = 'Stack: ' + deployCard.stack; ul.appendChild(li); }
+    meta.appendChild(ul);
+    body.appendChild(meta);
+  }
+
+  if (Array.isArray(deployCard.arquivos) && deployCard.arquivos.length) {
+    const sec = document.createElement('div');
+    sec.className = 'deploy-sec';
+    const st = document.createElement('div');
+    st.className = 'deploy-sec-title';
+    st.textContent = 'Arquivos necessários';
+    sec.appendChild(st);
+    deployCard.arquivos.forEach(function(a) {
+      const box = document.createElement('div');
+      box.className = 'deploy-arq';
+      const nm = document.createElement('div');
+      nm.className = 'deploy-arq-nome';
+      nm.textContent = a.nome || '(sem nome)';
+      box.appendChild(nm);
+      if (a.motivo) {
+        const m = document.createElement('div');
+        m.className = 'deploy-arq-motivo';
+        m.textContent = a.motivo;
+        box.appendChild(m);
+      }
+      if (a.conteudo) {
+        const c = document.createElement('div');
+        c.className = 'deploy-arq-conteudo';
+        c.textContent = a.conteudo;
+        box.appendChild(c);
+      }
+      sec.appendChild(box);
+    });
+    body.appendChild(sec);
+  }
+
+  if (Array.isArray(deployCard.variaveis_ambiente) && deployCard.variaveis_ambiente.length) {
+    const sec = document.createElement('div');
+    sec.className = 'deploy-sec';
+    const st = document.createElement('div');
+    st.className = 'deploy-sec-title';
+    st.textContent = 'Variáveis de ambiente';
+    sec.appendChild(st);
+    const ul = document.createElement('ul');
+    ul.className = 'deploy-sec-list';
+    deployCard.variaveis_ambiente.forEach(function(v) {
+      const li = document.createElement('li');
+      li.textContent = v.nome + (v.obrigatoria ? ' (obrigatória)' : ' (opcional)') + (v.descricao ? ' — ' + v.descricao : '');
+      ul.appendChild(li);
+    });
+    sec.appendChild(ul);
+    body.appendChild(sec);
+  }
+
+  if (Array.isArray(deployCard.passos) && deployCard.passos.length) {
+    const sec = document.createElement('div');
+    sec.className = 'deploy-sec';
+    const st = document.createElement('div');
+    st.className = 'deploy-sec-title';
+    st.textContent = 'Passo a passo';
+    sec.appendChild(st);
+    const ol = document.createElement('ol');
+    ol.className = 'deploy-sec-list';
+    deployCard.passos.forEach(function(p) {
+      const li = document.createElement('li');
+      li.textContent = p;
+      ol.appendChild(li);
+    });
+    sec.appendChild(ol);
+    body.appendChild(sec);
+  }
+
+  if (deployCard.comandos) {
+    const box = document.createElement('div');
+    box.className = 'deploy-codigo';
+    const pre = document.createElement('pre');
+    pre.textContent = deployCard.comandos;
+    box.appendChild(pre);
+    const btn = document.createElement('button');
+    btn.className = 'git-copy';
+    btn.textContent = '📋';
+    btn.title = 'Copiar comandos';
+    btn.onclick = function() { copiarTexto(deployCard.comandos, btn); };
+    box.appendChild(btn);
+    body.appendChild(box);
+  }
+
+  if (Array.isArray(deployCard.riscos) && deployCard.riscos.length) {
+    const sec = document.createElement('div');
+    sec.className = 'deploy-sec';
+    const st = document.createElement('div');
+    st.className = 'deploy-sec-title';
+    st.textContent = 'Pontos de atenção';
+    sec.appendChild(st);
+    const ul = document.createElement('ul');
+    ul.className = 'deploy-sec-list';
+    deployCard.riscos.forEach(function(r) {
+      const li = document.createElement('li');
+      li.textContent = r;
+      ul.appendChild(li);
+    });
+    sec.appendChild(ul);
+    body.appendChild(sec);
+  }
+
+  if (deployCard.observacoes) {
+    const sec = document.createElement('div');
+    sec.className = 'deploy-sec';
+    const st = document.createElement('div');
+    st.className = 'deploy-sec-title';
+    st.textContent = 'Observações';
+    sec.appendChild(st);
+    const p = document.createElement('div');
+    p.style.fontSize = '12.5px';
+    p.style.color = '#dfe5f2';
+    p.style.lineHeight = '1.55';
+    p.textContent = deployCard.observacoes;
+    sec.appendChild(p);
+    body.appendChild(sec);
+  }
+
+  card.appendChild(body);
+  return card;
+}
+
+function montarPlayerMonitor(m) {
+  const card = document.createElement('div');
+  card.className = 'monitor-card';
+
+  const head = document.createElement('div');
+  head.className = 'monitor-head';
+  const badge = document.createElement('span');
+  badge.className = 'monitor-badge';
+  if (m.erro) badge.classList.add('erro');
+  else if (m.mudou) badge.classList.add('mudou');
+  if (m.primeiraVez) badge.textContent = 'Monitor · baseline';
+  else if (m.erro) badge.textContent = 'Monitor · erro';
+  else if (m.mudou) badge.textContent = 'Monitor · mudou';
+  else badge.textContent = 'Monitor · sem mudança';
+  head.appendChild(badge);
+
+  const t = document.createElement('div');
+  t.className = 'monitor-title';
+  t.textContent = m.titulo || 'Monitor de sites';
+  head.appendChild(t);
+
+  if (m.resumo) {
+    const r = document.createElement('div');
+    r.className = 'monitor-resumo';
+    r.textContent = m.resumo;
+    head.appendChild(r);
+  }
+  card.appendChild(head);
+
+  const body = document.createElement('div');
+  body.className = 'monitor-body';
+
+  if (m.url) {
+    const u = document.createElement('div');
+    u.className = 'monitor-url';
+    u.textContent = m.url;
+    body.appendChild(u);
+  }
+  if (m.tituloPagina) {
+    const tp = document.createElement('div');
+    tp.className = 'monitor-meta';
+    tp.textContent = 'Título da página: ' + m.tituloPagina;
+    body.appendChild(tp);
+  }
+  if (m.status) {
+    const st = document.createElement('div');
+    st.className = 'monitor-meta';
+    st.textContent = 'HTTP status: ' + m.status + (m.ultimaChecagem ? ' · checado em ' + new Date(m.ultimaChecagem).toLocaleString('pt-BR') : '');
+    body.appendChild(st);
+  }
+
+  if (m.mudou && (Array.isArray(m.adicoes) && m.adicoes.length || Array.isArray(m.remocoes) && m.remocoes.length)) {
+    const diffBox = document.createElement('div');
+    diffBox.className = 'monitor-diff';
+    const dt = document.createElement('div');
+    dt.className = 'monitor-diff-title';
+    dt.textContent = 'Diferenças detectadas';
+    diffBox.appendChild(dt);
+
+    if (Array.isArray(m.adicoes) && m.adicoes.length) {
+      const addTitle = document.createElement('div');
+      addTitle.style.fontSize = '11px';
+      addTitle.style.color = '#86efac';
+      addTitle.style.marginTop = '4px';
+      addTitle.textContent = '+ adições (' + (m.totalAdicoes || m.adicoes.length) + ')';
+      diffBox.appendChild(addTitle);
+      m.adicoes.forEach(function(txt) {
+        const div = document.createElement('div');
+        div.className = 'monitor-add';
+        div.textContent = '+ ' + txt;
+        diffBox.appendChild(div);
+      });
+    }
+    if (Array.isArray(m.remocoes) && m.remocoes.length) {
+      const remTitle = document.createElement('div');
+      remTitle.style.fontSize = '11px';
+      remTitle.style.color = '#fca5a5';
+      remTitle.style.marginTop = '4px';
+      remTitle.textContent = '- remoções (' + (m.totalRemocoes || m.remocoes.length) + ')';
+      diffBox.appendChild(remTitle);
+      m.remocoes.forEach(function(txt) {
+        const div = document.createElement('div');
+        div.className = 'monitor-rem';
+        div.textContent = '- ' + txt;
+        diffBox.appendChild(div);
+      });
+    }
+    body.appendChild(diffBox);
+  }
+
+  card.appendChild(body);
+  return card;
+}
+
 let blobsParaRevogar = [];
 function abrirPreviaSite(htmlCode) {
   const html = (htmlCode && (htmlCode.trim().startsWith("<!DOCTYPE") || /^\s*<html/i.test(htmlCode)))
@@ -1607,6 +1893,8 @@ function recriarMensagemBot(m) {
   if (m.presentationData) contentEl.appendChild(montarPlayerApresentacao(m.presentationData));
   if (m.apiData) contentEl.appendChild(montarPlayerApi(m.apiData));
   if (m.gitData) contentEl.appendChild(montarPlayerGit(m.gitData));
+  if (m.deployData) contentEl.appendChild(montarPlayerDeploy(m.deployData));
+  if (m.monitorData) contentEl.appendChild(montarPlayerMonitor(m.monitorData));
   if (m.sources && m.sources.length) {
     const fb = renderFontes(m.sources);
     if (fb) contentEl.appendChild(fb);
@@ -1957,6 +2245,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
   let apresentacaoGerada = null;
   let apiGerada = null;
   let gitGerado = null;
+  let deployGerado = null;
+  let monitorGerado = null;
   let sourcesRecebidas = [];
   let topicChanged = false;
   let raciocinioDetectado = false;
@@ -2178,6 +2468,18 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
             contentEl.appendChild(montarPlayerGit(gitGerado));
             chat.scrollTop = chat.scrollHeight;
           }
+          if (j.deployCard) {
+            recebeuAlgo = true;
+            deployGerado = j.deployCard;
+            contentEl.appendChild(montarPlayerDeploy(deployGerado));
+            chat.scrollTop = chat.scrollHeight;
+          }
+          if (j.monitorCard) {
+            recebeuAlgo = true;
+            monitorGerado = j.monitorCard;
+            contentEl.appendChild(montarPlayerMonitor(monitorGerado));
+            chat.scrollTop = chat.scrollHeight;
+          }
           if (j.error) {
             contentEl.innerHTML = '<span style="color:#ff8a8a">deu erro: ' + escapeHtml(j.error) + '</span>';
           }
@@ -2223,6 +2525,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
       if (apresentacaoGerada) contentEl.appendChild(montarPlayerApresentacao(apresentacaoGerada));
       if (apiGerada) contentEl.appendChild(montarPlayerApi(apiGerada));
       if (gitGerado) contentEl.appendChild(montarPlayerGit(gitGerado));
+      if (deployGerado) contentEl.appendChild(montarPlayerDeploy(deployGerado));
+      if (monitorGerado) contentEl.appendChild(montarPlayerMonitor(monitorGerado));
       const fb = renderFontes(sourcesRecebidas);
       if (fb) contentEl.appendChild(fb);
       const htmlMatch = textoLimpo.match(/```html\s*\n([\s\S]*?)```/i);
@@ -2241,8 +2545,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
       }
     }
 
-    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : (apresentacaoGerada ? (textoLimpo || 'Apresentação gerada') : (apiGerada ? (textoLimpo || 'API gerada') : (gitGerado ? (textoLimpo || 'Git analisado') : textoLimpo))));
-    if (textoFinal || imagemGerada || videoGerado || apresentacaoGerada || apiGerada || gitGerado) {
+    const textoFinal = imagemGerada ? (textoLimpo || 'Imagem gerada') : (videoGerado ? (textoLimpo || 'Vídeo gerado') : (apresentacaoGerada ? (textoLimpo || 'Apresentação gerada') : (apiGerada ? (textoLimpo || 'API gerada') : (gitGerado ? (textoLimpo || 'Git analisado') : (deployGerado ? (textoLimpo || 'Deploy planejado') : (monitorGerado ? (textoLimpo || 'Site monitorado') : textoLimpo))))));
+    if (textoFinal || imagemGerada || videoGerado || apresentacaoGerada || apiGerada || gitGerado || deployGerado || monitorGerado) {
       salvarMensagemNaConversa(conv, {
         role: 'bot',
         text: textoFinal,
@@ -2252,6 +2556,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         presentationData: apresentacaoGerada || null,
         apiData: apiGerada || null,
         gitData: gitGerado || null,
+        deployData: deployGerado || null,
+        monitorData: monitorGerado || null,
         toolsUsed: toolsUsadas,
         sources: sourcesRecebidas,
         topicBreak: topicChanged,
@@ -2274,7 +2580,7 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         note.textContent = '⏹ geração interrompida';
         contentEl.appendChild(note);
       }
-      if (conv && (textoParcial || imagemGerada || videoGerado || apresentacaoGerada || apiGerada || gitGerado)) {
+      if (conv && (textoParcial || imagemGerada || videoGerado || apresentacaoGerada || apiGerada || gitGerado || deployGerado || monitorGerado)) {
         salvarMensagemNaConversa(conv, {
           role: 'bot',
           text: textoParcial || '...',
@@ -2284,6 +2590,8 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
           presentationData: apresentacaoGerada || null,
           apiData: apiGerada || null,
           gitData: gitGerado || null,
+          deployData: deployGerado || null,
+          monitorData: monitorGerado || null,
           toolsUsed: toolsUsadas,
           sources: sourcesRecebidas,
           topicBreak: topicChanged,
