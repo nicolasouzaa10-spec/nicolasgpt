@@ -480,6 +480,7 @@ function montarBlocoArquivos(files) {
 function detectarPedidoDeContinuacao(message) {
   if (!message) return false;
   const m = message.toLowerCase().trim();
+  if (m.length > 60) return false;
   const exato = /^(continu[ae]|continua\s+(da[ií]|de\s+onde|o\s+texto|o\s+script|o\s+c[oó]digo|a\s+resposta|isso|ai)|continua[!?.]*|continuar[!?.]*|continue[!?.]*|prossegue[!?.]*|prosseguir[!?.]*|vai[!?.]*|vai\s+em\s+frente[!?.]*|pode\s+continuar[!?.]*|pode\s+prosseguir[!?.]*|completa[!?.]*|complete[!?.]*|completar[!?.]*|termina[!?.]*|termine[!?.]*|terminar[!?.]*|mais[!?.]*|continue\s+da[ií][!?.]*|continue\s+de\s+onde\s+parou[!?.]*|segue[!?.]*|segue\s+o\s+baile[!?.]*|resto[!?.]*|o\s+resto[!?.]*|e\s+o\s+resto[!?.]*|manda\s+o\s+resto[!?.]*|manda\s+ver[!?.]*)$/i;
   if (exato.test(m)) return true;
   if (/^(continu|prossegu|complet|termin).*(resposta|texto|script|c[oó]digo|de\s+onde|parou|da[ií]|o\s+resto)/i.test(m)) return true;
@@ -490,7 +491,7 @@ function detectarPedidoDeContinuacao(message) {
 function montarBlocoContinuacao(continueFrom) {
   if (!continueFrom || !continueFrom.text) return "";
   const txt = String(continueFrom.text);
-  const corte = txt.length > 20000 ? txt.slice(-20000) : txt;
+  const corte = txt.length > 16000 ? txt.slice(-16000) : txt;
   const partes = [];
   partes.push("\n\n=== CONTINUAÇÃO INTELIGENTE ===");
   partes.push("O usuário está pedindo para CONTINUAR uma resposta que foi interrompida. Abaixo está o texto parcial já produzido. Continue EXATAMENTE de onde parou, sem repetir o começo, sem reescrever o que já está escrito, sem começar do zero, sem re-explicar o contexto. Se a última frase estiver cortada no meio, complete a frase naturalmente antes de seguir.");
@@ -1415,9 +1416,35 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     } catch (e) { ultimoErro = e?.error?.message || e?.message || String(e); console.error(`modelo ${modelo} falhou no stream:`, ultimoErro); }
   }
 
+  if (!sucesso && continueFrom) {
+    try {
+      const systemPromptFallback = montarSystemPrompt(personalidade, memorias, pesquisa, siteAtivo, mudouAssunto, resumoAnterior, raciocinioAtivo, reqUser, leituraLinks, arquivos, null);
+      const fallbackMessages = [
+        { role: "system", content: systemPromptFallback },
+        { role: "user", content: "Continue o texto a partir daqui:\n" + String(continueFrom.text).slice(-8000) + "\n\nContinue sem repetir." },
+      ];
+      for (const modelo of modelos) {
+        if (sucesso) break;
+        try {
+          const stream = await tentarModelo(modelo, fallbackMessages, true);
+          let recebeuDelta = false;
+          for await (const chunk of stream) {
+            const delta = chunk?.choices?.[0]?.delta?.content;
+            if (delta) { recebeuDelta = true; res.write(`data: ${JSON.stringify({ delta })}\n\n`); }
+          }
+          if (recebeuDelta) { sucesso = true; res.write("data: [DONE]\n\n"); res.end(); break; }
+        } catch (e) { console.error("fallback continuacao falhou:", e?.message || e); }
+      }
+    } catch (e) { console.error("fallback continuacao erro geral:", e); }
+  }
+
   clearInterval(heartbeat);
   if (!sucesso) {
-    try { res.write(`data: ${JSON.stringify({ error: "falha em todos os modelos: " + ultimoErro })}\n\n`); res.write("data: [DONE]\n\n"); res.end(); } catch (_) {}
+    try {
+      res.write(`data: ${JSON.stringify({ error: "falha em todos os modelos: " + ultimoErro })}\n\n`);
+      res.write(`data: ${JSON.stringify({ delta: "(sem resposta do modelo — tente reformular em uma frase curta)" })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end();
+    } catch (_) {}
   }
 });
 
