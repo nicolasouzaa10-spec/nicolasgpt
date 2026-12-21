@@ -507,6 +507,109 @@ function montarBlocoContinuacao(continueFrom) {
   return partes.join("\n");
 }
 
+// ===== Detecção de intenção =====
+const INTENCOES_VALIDAS = [
+  "continuar",
+  "git",
+  "api",
+  "apresentacao",
+  "video",
+  "thumbnail",
+  "imagem",
+  "site",
+  "links",
+  "arquivos",
+  "pesquisa",
+  "chat",
+];
+
+const INTENCAO_PROMPT = `Você é um classificador de intenção de mensagens para um assistente técnico chamado NicolasGPT.
+Sua única tarefa é olhar a mensagem do usuário (e um resumo curto do contexto) e devolver UM ÚNICO JSON de uma linha, sem markdown, sem comentários, no formato exato:
+
+{ "intencao": "...", "confianca": 0.0, "parametros": {} }
+
+As intenções possíveis são EXATAMENTE estas:
+- "continuar": o usuário está pedindo para retomar uma resposta interrompida. Mensagem curta, tipo "continua", "continua daí", "de onde parou", "prossegue", "completa", "termina", "o resto", "vai", "mais". NÃO use se a mensagem trouxer uma tarefa nova ou pedir análise de outra coisa.
+- "git": comando Git (git add, git commit, git diff, git status, git log, etc.), diff colado, status colado, pedido de mensagem de commit, explicação de comando Git, ajuda com branch/merge/rebase.
+- "api": criar, desenhar, montar ou estruturar uma API REST / endpoints / rotas / backend.
+- "apresentacao": criar/apresentar slides, deck, pitch, powerpoint.
+- "video": gerar vídeo, animação, clipe, roteiro visual.
+- "thumbnail": gerar thumbnail, miniatura, capa de vídeo, banner YouTube.
+- "imagem": gerar imagem, foto, arte, ilustração; OU editar imagem existente (melhorar qualidade, remover marca d'água, upscale).
+- "site": criar site, landing page, portfólio, painel, loja virtual, página HTML completa.
+- "links": a mensagem contém um ou mais URLs que o usuário quer que sejam lidos/analisados.
+- "arquivos": a mensagem vem acompanhada de arquivos anexados que devem ser lidos.
+- "pesquisa": a mensagem pede pesquisa na web, fontes, notícias, dados atuais.
+- "chat": conversa geral, pergunta técnica sem ser comando, explicação, código, conselho, bate-papo.
+
+Regras:
+- Escolha a intenção PRIMÁRIA. Se a mensagem tem link E pede algo, "links" ganha; se tem arquivo, "arquivos" ganha.
+- Se for continuação ("continua", "de onde parou" etc.) use "continuar" com confiança alta.
+- "confianca" é um número entre 0 e 1. Se estiver em dúvida, devolva valor entre 0.3 e 0.6 e use "chat" como fallback.
+- "parametros" é um objeto opcional com dicas: por exemplo { "comando_git": "git reset --hard" } ou { "tema": "inteligência artificial", "qtd_slides": 8 }.
+- Nunca invente intenção fora da lista.
+- Devolva APENAS o JSON de uma linha.`;
+
+async function classificarIntencao(message, ctx) {
+  if (!message || !message.trim()) return { intencao: "chat", confianca: 0.2, parametros: {} };
+  const resumoCtx = (ctx && ctx.resumo) ? String(ctx.resumo).slice(0, 600) : "";
+  const arquivosN = (ctx && Array.isArray(ctx.arquivos)) ? ctx.arquivos.length : 0;
+  const linksN = (ctx && typeof ctx.linksCount === "number") ? ctx.linksCount : 0;
+  const ultimoParcial = ctx && ctx.temUltimoParcial ? "sim" : "nao";
+  const userMsg = [
+    "Mensagem do usuário:",
+    message,
+    "",
+    "Contexto:",
+    "arquivos anexados: " + arquivosN,
+    "links detectados: " + linksN,
+    "existe texto parcial para continuar: " + ultimoParcial,
+    resumoCtx ? ("resumo recente: " + resumoCtx) : "resumo recente: (vazio)",
+  ].join("\n");
+
+  const modelos = [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
+  let ultimoErro = "erro desconhecido";
+  for (const modelo of modelos) {
+    try {
+      const completion = await client.chat.completions.create({
+        model: modelo,
+        temperature: 0.1,
+        max_tokens: 200,
+        messages: [
+          { role: "system", content: INTENCAO_PROMPT },
+          { role: "user", content: userMsg },
+        ],
+      });
+      const raw = completion?.choices?.[0]?.message?.content || "";
+      const parsed = extrairJsonDeTexto(raw);
+      if (parsed && typeof parsed === "object" && typeof parsed.intencao === "string") {
+        const intencao = INTENCOES_VALIDAS.includes(parsed.intencao) ? parsed.intencao : "chat";
+        const confianca = typeof parsed.confianca === "number" ? Math.max(0, Math.min(1, parsed.confianca)) : 0.5;
+        const parametros = (parsed.parametros && typeof parsed.parametros === "object") ? parsed.parametros : {};
+        return { intencao, confianca, parametros };
+      }
+      ultimoErro = "JSON inválido do classificador";
+    } catch (e) {
+      ultimoErro = e?.error?.message || e?.message || String(e);
+      console.error(`classificador modelo ${modelo} falhou:`, ultimoErro);
+    }
+  }
+  return { intencao: "chat", confianca: 0.2, parametros: {}, erro: ultimoErro };
+}
+
+function decidirRota(message, intencaoInfo, ctx) {
+  const intencao = intencaoInfo.intencao;
+  const conf = intencaoInfo.confianca;
+  if (ctx && ctx.continueFrom) return "continuar";
+  if (conf >= 0.45 && intencao !== "chat") {
+    if (intencao === "continuar" && !ctx.temUltimoParcial) {
+      return "chat";
+    }
+    return intencao;
+  }
+  return "chat";
+}
+
 // ===== Gerador de apresentações =====
 function detectarPedidoDeApresentacao(message) {
   if (!message) return false;
@@ -582,7 +685,7 @@ Regras:
 
   const userMsg = `Tema: ${tema}\nQuantidade de slides: ${qtd}\nPedido original: ${message || tema}`;
 
-  const modelos = [MODELO_TEXTO, ...MODELOS_VISAO];
+  const modelos = [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
   let ultimoErro = "erro desconhecido";
   for (const modelo of modelos) {
     try {
@@ -749,7 +852,7 @@ Regras:
 
   const userMsg = `Descrição: ${desc}\nPedido original: ${message || desc}`;
 
-  const modelos = [MODELO_TEXTO, ...MODELOS_VISAO];
+  const modelos = [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
   let ultimoErro = "erro desconhecido";
   for (const modelo of modelos) {
     try {
@@ -846,7 +949,7 @@ Regras por tipo:
 
   const userMsg = `Tipo detectado: ${tipo}\nUsuário: ${nomeUsuario || "anônimo"}\nPedido original:\n${message}`;
 
-  const modelos = [MODELO_TEXTO, ...MODELOS_VISAO];
+  const modelos = [MODELO_TEXTO, ...MODELOS_TEXTO_FALLBACK];
   let ultimoErro = "erro desconhecido";
   for (const modelo of modelos) {
     try {
@@ -915,6 +1018,7 @@ app.get("/api/health", async (_req, res) => {
     leitorDeArquivos: true,
     assistenteGit: true,
     continuacaoInteligente: true,
+    deteccaoDeIntencao: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -1264,102 +1368,6 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     res.write(`data: ${JSON.stringify({ continuation: true })}\n\n`);
   }
 
-  const siteAtivo = detectarPedidoDeSite(message);
-
-  const vaiGerarGit = !continueFrom && !siteAtivo && !image && !arquivos.length && message && detectarPedidoGit(message);
-  if (vaiGerarGit) {
-    try {
-      res.write(`data: ${JSON.stringify({ status: "Consultando o assistente Git..." })}\n\n`);
-      const gitCard = await gerarGitHelp(message, reqUser);
-      const legenda = gitCard.resumo || ("Explicação Git: " + gitCard.titulo);
-      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
-      res.write(`data: ${JSON.stringify({ gitCard, texto: legenda })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    } catch (e) {
-      console.error("erro gerarGitHelp:", e);
-      res.write(`data: ${JSON.stringify({ delta: "Não consegui analisar isso agora. Tenta de novo com o comando ou diff completo." })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    }
-  }
-
-  const vaiGerarApi = !continueFrom && !siteAtivo && !image && message && detectarPedidoDeApi(message) && !detectarPedidoDeSite(message);
-  if (vaiGerarApi) {
-    try {
-      res.write(`data: ${JSON.stringify({ status: "Desenhando a estrutura da API..." })}\n\n`);
-      const apiSpec = await gerarApiSpec(message, message, reqUser);
-      const legenda = `API desenhada: ${apiSpec.titulo} — ${apiSpec.endpoints.length} endpoints. Autenticação: ${apiSpec.autenticacao || "nenhuma"}. A especificação OpenAPI também foi gerada para importar no Swagger/Postman.`;
-      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
-      res.write(`data: ${JSON.stringify({ apiSpec, texto: legenda })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    } catch (e) {
-      console.error("erro gerarApiSpec:", e);
-      res.write(`data: ${JSON.stringify({ delta: "Não consegui desenhar a API agora. Tenta de novo com uma descrição um pouco mais específica." })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    }
-  }
-
-  const vaiGerarApresentacao = !continueFrom && !siteAtivo && !image && message && detectarPedidoDeApresentacao(message);
-  if (vaiGerarApresentacao) {
-    try {
-      res.write(`data: ${JSON.stringify({ status: "Montando os slides da apresentação..." })}\n\n`);
-      const apresentacao = await gerarApresentacao(message, message, reqUser);
-      const legenda = `Apresentação pronta: "${apresentacao.titulo}" (${apresentacao.slides.length} slides). Use as setas para navegar; se quiser mudar o tom, a quantidade de slides ou focar num tópico, é só pedir.`;
-      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
-      res.write(`data: ${JSON.stringify({ presentation: apresentacao, texto: legenda })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    } catch (e) {
-      console.error("erro gerarApresentacao:", e);
-      res.write(`data: ${JSON.stringify({ delta: "Não consegui montar a apresentação agora. Tenta de novo com o tema um pouco mais específico." })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    }
-  }
-
-  const vaiGerarVideo = !continueFrom && !siteAtivo && !image && message && detectarPedidoDeVideo(message);
-  if (vaiGerarVideo) {
-    try {
-      res.write(`data: ${JSON.stringify({ status: "Gerando cenas do vídeo..." })}\n\n`);
-      const video = await gerarVideo(message);
-      const legenda = `Roteiro visual gerado para: ${video.titulo}. Player interativo pronto com ${video.cenas.length} cenas (~${Math.round(video.duracaoTotal)}s).`;
-      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
-      res.write(`data: ${JSON.stringify({ video, texto: legenda })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    } catch (e) { console.error("erro gerarVideo:", e); res.write(`data: ${JSON.stringify({ delta: "Não consegui gerar o vídeo agora. Tenta de novo." })}\n\n`); res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return; }
-  }
-
-  const vaiGerarThumb = !continueFrom && !siteAtivo && !image && message && detectarGeracaoThumbnail(message);
-  if (vaiGerarThumb) {
-    try {
-      res.write(`data: ${JSON.stringify({ status: "Criando thumbnail 16:9..." })}\n\n`);
-      const gerada = await gerarThumbnail(message);
-      if (gerada) {
-        const tema = limparPromptThumbnail(message);
-        const legenda = `Thumbnail 16:9 (1280x720) gerada para: ${tema}`;
-        res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
-        res.write(`data: ${JSON.stringify({ image: gerada, thumb: true, texto: legenda })}\n\n`);
-        res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-      }
-      res.write(`data: ${JSON.stringify({ delta: "Não consegui criar a thumbnail agora." })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    } catch (e) { console.error("erro gerarThumbnail:", e); }
-  }
-
-  const vaiGerarImagem = !continueFrom && !siteAtivo && !image && message && detectarGeracaoImagem(message);
-  if (vaiGerarImagem) {
-    try {
-      res.write(`data: ${JSON.stringify({ status: "Gerando imagem..." })}\n\n`);
-      const gerada = await gerarImagem(message);
-      if (gerada) {
-        const limpo = limparPromptImagem(message);
-        const legenda = "Aqui está a imagem que você pediu: " + limpo;
-        res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
-        res.write(`data: ${JSON.stringify({ image: gerada, texto: legenda })}\n\n`);
-        res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-      }
-      res.write(`data: ${JSON.stringify({ delta: "Não consegui gerar a imagem agora." })}\n\n`);
-      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
-    } catch (e) { console.error("erro gerarImagem no stream:", e); }
-  }
-
   let leituraLinks = { ativo: false, links: [], paginas: [] };
   if (message && !continueFrom) {
     const links = extrairLinksDoTexto(message);
@@ -1377,8 +1385,125 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
     res.write(`data: ${JSON.stringify({ arquivosLidos: arquivos.map((f) => ({ name: f.name, size: f.size, chars: (f.text || "").length })) })}\n\n`);
   }
 
+  let ctxIntencao = {
+    resumo: historicoRecente.slice(-2).map((m) => (m.role === "user" ? "U: " : "N: ") + String(m.text || "").slice(0, 200)).join(" | "),
+    arquivos: arquivos,
+    linksCount: leituraLinks.paginas.length,
+    temUltimoParcial: Boolean(req.body?.continueFrom && req.body.continueFrom.text),
+    continueFrom: continueFrom,
+  };
+
+  let intencaoInfo;
+  try {
+    intencaoInfo = await classificarIntencao(message, ctxIntencao);
+  } catch (e) {
+    console.error("classificarIntencao erro geral:", e);
+    intencaoInfo = { intencao: "chat", confianca: 0, parametros: {} };
+  }
+  const rota = decidirRota(message, intencaoInfo, ctxIntencao);
+  try {
+    res.write(`data: ${JSON.stringify({ intent: intencaoInfo.intencao, intentConfidence: intencaoInfo.confianca, route: rota })}\n\n`);
+  } catch (_) {}
+  console.log(`intencao: ${intencaoInfo.intencao} (${intencaoInfo.confianca.toFixed(2)}) -> rota: ${rota}`);
+
+  const siteAtivo = detectarPedidoDeSite(message);
+
+  const rotaGit = rota === "git" || (!continueFrom && !siteAtivo && !image && !arquivos.length && message && detectarPedidoGit(message) && rota === "chat");
+  if (rotaGit && !continueFrom) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Consultando o assistente Git..." })}\n\n`);
+      const gitCard = await gerarGitHelp(message, reqUser);
+      const legenda = gitCard.resumo || ("Explicação Git: " + gitCard.titulo);
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ gitCard, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) {
+      console.error("erro gerarGitHelp:", e);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui analisar isso agora. Tenta de novo com o comando ou diff completo." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    }
+  }
+
+  const rotaApi = rota === "api" || (!continueFrom && !siteAtivo && !image && message && detectarPedidoDeApi(message) && rota === "chat");
+  if (rotaApi && !continueFrom) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Desenhando a estrutura da API..." })}\n\n`);
+      const apiSpec = await gerarApiSpec(message, message, reqUser);
+      const legenda = `API desenhada: ${apiSpec.titulo} — ${apiSpec.endpoints.length} endpoints. Autenticação: ${apiSpec.autenticacao || "nenhuma"}. A especificação OpenAPI também foi gerada para importar no Swagger/Postman.`;
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ apiSpec, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) {
+      console.error("erro gerarApiSpec:", e);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui desenhar a API agora. Tenta de novo com uma descrição um pouco mais específica." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    }
+  }
+
+  const rotaApresentacao = rota === "apresentacao" || (!continueFrom && !siteAtivo && !image && message && detectarPedidoDeApresentacao(message) && rota === "chat");
+  if (rotaApresentacao && !continueFrom) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Montando os slides da apresentação..." })}\n\n`);
+      const apresentacao = await gerarApresentacao(message, message, reqUser);
+      const legenda = `Apresentação pronta: "${apresentacao.titulo}" (${apresentacao.slides.length} slides). Use as setas para navegar; se quiser mudar o tom, a quantidade de slides ou focar num tópico, é só pedir.`;
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ presentation: apresentacao, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) {
+      console.error("erro gerarApresentacao:", e);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui montar a apresentação agora. Tenta de novo com o tema um pouco mais específico." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    }
+  }
+
+  const rotaVideo = rota === "video" || (!continueFrom && !siteAtivo && !image && message && detectarPedidoDeVideo(message) && rota === "chat");
+  if (rotaVideo && !continueFrom) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Gerando cenas do vídeo..." })}\n\n`);
+      const video = await gerarVideo(message);
+      const legenda = `Roteiro visual gerado para: ${video.titulo}. Player interativo pronto com ${video.cenas.length} cenas (~${Math.round(video.duracaoTotal)}s).`;
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ video, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) { console.error("erro gerarVideo:", e); res.write(`data: ${JSON.stringify({ delta: "Não consegui gerar o vídeo agora. Tenta de novo." })}\n\n`); res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return; }
+  }
+
+  const rotaThumb = rota === "thumbnail" || (!continueFrom && !siteAtivo && !image && message && detectarGeracaoThumbnail(message) && rota === "chat");
+  if (rotaThumb && !continueFrom) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Criando thumbnail 16:9..." })}\n\n`);
+      const gerada = await gerarThumbnail(message);
+      if (gerada) {
+        const tema = limparPromptThumbnail(message);
+        const legenda = `Thumbnail 16:9 (1280x720) gerada para: ${tema}`;
+        res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+        res.write(`data: ${JSON.stringify({ image: gerada, thumb: true, texto: legenda })}\n\n`);
+        res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+      }
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui criar a thumbnail agora." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) { console.error("erro gerarThumbnail:", e); }
+  }
+
+  const rotaImagem = rota === "imagem" || (!continueFrom && !siteAtivo && !image && message && detectarGeracaoImagem(message) && rota === "chat");
+  if (rotaImagem && !continueFrom) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Gerando imagem..." })}\n\n`);
+      const gerada = await gerarImagem(message);
+      if (gerada) {
+        const limpo = limparPromptImagem(message);
+        const legenda = "Aqui está a imagem que você pediu: " + limpo;
+        res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+        res.write(`data: ${JSON.stringify({ image: gerada, texto: legenda })}\n\n`);
+        res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+      }
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui gerar a imagem agora." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) { console.error("erro gerarImagem no stream:", e); }
+  }
+
   let pesquisa = { ativa: false, resultados: [] };
-  if (usarPesquisa && message && !continueFrom) {
+  if ((usarPesquisa || rota === "pesquisa") && message && !continueFrom) {
     try {
       res.write(`data: ${JSON.stringify({ status: "Pesquisando na internet..." })}\n\n`);
       const resultados = await pesquisarWeb(message);
