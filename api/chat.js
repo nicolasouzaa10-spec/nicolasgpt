@@ -750,6 +750,105 @@ Regras:
   throw new Error("não consegui gerar a API: " + ultimoErro);
 }
 
+// ===== Assistente Git =====
+function detectarPedidoGit(message) {
+  if (!message) return false;
+  const m = message.toLowerCase().trim();
+  if (/^git\s+/i.test(m)) return true;
+  if (/(?:^|\s)git\s+(add|commit|push|pull|fetch|merge|rebase|checkout|switch|branch|clone|status|log|diff|reset|revert|stash|tag|remote|init|cherry-pick|blame|bisect|clean|rm|mv|show|reflog|config)\b/i.test(message)) return true;
+  const chaves = ["o que faz git","explica git","explicar git","para que serve git","como usar git","diff do git","git diff","git status","git log","git commit","mensagem de commit","conventional commits","commit semântico","commit semantico","comando git","comandos git","ajuda com git","assistente git"];
+  if (chaves.some((k) => m.includes(k))) return true;
+  if (/(?:resum|expli|traduz|descrev|coment|corrig|melhor|ajust).*(?:comando git|git\s|diff|commit)/i.test(message)) return true;
+  if (/^diff --git /m.test(message) || /^@@ -\d+,\d+ \+\d+,\d+ @@/m.test(message)) return true;
+  if (/^(on branch|changes not staged|untracked files|nothing to commit)/im.test(message)) return true;
+  return false;
+}
+
+function detectarTipoPedidoGit(message) {
+  if (!message) return "explicar";
+  const m = message.toLowerCase();
+  if (/^diff --git /m.test(message) || /^@@ -\d+,\d+ \+\d+,\d+ @@/m.test(message)) return "diff";
+  if (/^(on branch|changes not staged|untracked files|nothing to commit)/im.test(message)) return "status";
+  if (/(mensagem de commit|commit message|conventional commits|commit semântico|commit semantico|sugere.*commit|sugerir.*commit|como commitar|escreve.*commit)/i.test(message)) return "commit";
+  if (/^git\s+commit\b/i.test(message.trim())) return "commit";
+  if (/^git\s+/i.test(message.trim())) return "comando";
+  if (/(como usar git|o que faz git|explica git)/i.test(m)) return "explicar";
+  return "explicar";
+}
+
+function limparPedidoGit(message) {
+  if (!message) return "";
+  return message.replace(/^(por favor,?\s*)?(me\s+)?(explica|explicar|explicação|traduz|traduzir|resume|resumir|me\s+diz|me\s+ensina|me\s+ensine|como\s+faz|como\s+usar|o\s+que\s+faz|o\s+que\s+é|o\s+que\s+significa)\s*/i, "").trim() || message.trim();
+}
+
+async function gerarGitHelp(message, user) {
+  const tipo = detectarTipoPedidoGit(message);
+  const nomeUsuario = user && user.name ? user.name : "";
+  const system = `Você é o Assistente Git do NicolasGPT. Você explica comandos Git, commits e alterações com clareza e precisão. Devolva APENAS JSON puro, sem markdown, sem comentários, no formato exato:
+
+{
+  "tipo": "comando" | "commit" | "diff" | "status" | "explicar",
+  "titulo": "título curto da resposta",
+  "resumo": "1 a 2 frases explicando em linguagem clara",
+  "entrada": "o comando, diff ou status analisado (até 3000 caracteres)",
+  "secoes": [
+    { "titulo": "O que faz", "itens": ["frase 1", "frase 2"] },
+    { "titulo": "Riscos", "itens": ["..."] },
+    { "titulo": "Alternativas", "itens": ["..."] }
+  ],
+  "codigo": "comando final sugerido, ou mensagem de commit pronta, ou exemplo de uso, ou vazio",
+  "codigoLinguagem": "bash" | "text" | "diff"
+}
+
+Regras por tipo:
+- tipo "comando": explique o comando informado. Em "secoes", inclua "O que faz", "Riscos" (quando houver) e "Alternativas" (equivalentes mais seguros ou modernos). Em "codigo", coloque o comando em uso real ou a forma recomendada.
+- tipo "commit": sugira 1 a 3 opções de mensagem de commit no padrão Conventional Commits (feat/fix/chore/refactor/docs/test/style/perf/build/ci), cada uma com descrição curta e, se útil, escopo e rodapé. Coloque a melhor em "codigo", e as outras em "secoes" sob "Outras opções".
+- tipo "diff": leia o diff colado, identifique os arquivos e as mudanças, resuma em "resumo" e liste em "secoes" sob "Arquivos alterados" (um item por arquivo com o que mudou) e "Impacto provável" (o que isso pode afetar). Se possível, sugira uma mensagem de commit em "codigo".
+- tipo "status": leia o status colado, diga o que está staged, o que está unstaged, o que está untracked, e sugira os próximos comandos. Coloque a sequência recomendada em "codigo".
+- tipo "explicar": explique o conceito ou o fluxo Git pedido. Use "secoes" com títulos curtos e claros. Em "codigo", coloque um exemplo prático quando fizer sentido.
+- Idioma: português brasileiro.
+- Não invente: se o comando/diff não existir ou não fizer sentido, diga isso em "resumo" e explique o mais próximo que existir.
+- "secoes" pode ter de 1 a 4 seções, cada uma com 1 a 6 itens.
+- Devolva APENAS o JSON.`;
+
+  const userMsg = `Tipo detectado: ${tipo}\nUsuário: ${nomeUsuario || "anônimo"}\nPedido original:\n${message}`;
+
+  const modelos = [MODELO_TEXTO, ...MODELOS_VISAO];
+  let ultimoErro = "erro desconhecido";
+  for (const modelo of modelos) {
+    try {
+      const completion = await client.chat.completions.create({
+        model: modelo,
+        temperature: 0.3,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: userMsg },
+        ],
+      });
+      const raw = completion?.choices?.[0]?.message?.content;
+      const parsed = extrairJsonDeTexto(raw);
+      if (parsed && typeof parsed === "object") {
+        parsed.tipo = parsed.tipo || tipo;
+        parsed.titulo = parsed.titulo || ("Git — " + tipo);
+        parsed.resumo = parsed.resumo || "";
+        parsed.entrada = typeof parsed.entrada === "string" ? parsed.entrada.slice(0, 3000) : "";
+        parsed.secoes = Array.isArray(parsed.secoes) ? parsed.secoes.slice(0, 4).map((s) => ({
+          titulo: String((s && s.titulo) || ""),
+          itens: Array.isArray(s && s.itens) ? s.itens.slice(0, 6).map((x) => String(x)) : [],
+        })).filter((s) => s.titulo || s.itens.length) : [];
+        parsed.codigo = typeof parsed.codigo === "string" ? parsed.codigo : "";
+        parsed.codigoLinguagem = parsed.codigoLinguagem || "bash";
+        return parsed;
+      }
+      ultimoErro = "JSON inválido do modelo";
+    } catch (e) {
+      ultimoErro = e?.error?.message || e?.message || String(e);
+      console.error(`git modelo ${modelo} falhou:`, ultimoErro);
+    }
+  }
+  throw new Error("não consegui explicar o Git: " + ultimoErro);
+}
+
 // ===== Helpers IA =====
 const MODELOS_VISAO = [
   "google/gemini-2.0-flash-exp:free",
@@ -774,6 +873,7 @@ app.get("/api/health", async (_req, res) => {
     geradorDeApresentacoes: true,
     geradorDeApis: true,
     leitorDeArquivos: true,
+    assistenteGit: true,
   });
 });
 app.get("/api/ping", (_req, res) => res.json({ ok: true, t: Date.now() }));
@@ -836,6 +936,9 @@ Leitor de links:
 Leitura de arquivos:
 - Se o usuário anexar arquivos de texto, código, JSON, CSV, MD, XML ou HTML, o backend extrai o conteúdo e injeta neste prompt na seção "ARQUIVOS ANEXADOS PELO USUÁRIO".
 - Use o conteúdo real dos arquivos como fonte principal da resposta. Cite o nome do arquivo quando fizer sentido, aponte linhas ou trechos específicos, não invente nada fora do que está lá.
+
+Assistente Git:
+- Quando o usuário mandar um comando Git, um diff, um status ou pedir ajuda com commit, o backend já gera um cartão estruturado com explicação, riscos, alternativas e sugestão de comando/commit. Você só complementa com uma frase curta quando fizer sentido.
 
 Criação de sites:
 - Quando o pedido for site, página web, landing page, portfólio, loja, painel ou app web, devolva em UM ÚNICO bloco \`\`\`html com HTML, CSS e JS embutidos.
@@ -1108,6 +1211,22 @@ app.post("/api/chat-stream", exigirLogin, async (req, res) => {
   if (raciocinioAtivo) res.write(`data: ${JSON.stringify({ reasoningStart: true })}\n\n`);
 
   const siteAtivo = detectarPedidoDeSite(message);
+
+  const vaiGerarGit = !siteAtivo && !image && !arquivos.length && message && detectarPedidoGit(message);
+  if (vaiGerarGit) {
+    try {
+      res.write(`data: ${JSON.stringify({ status: "Consultando o assistente Git..." })}\n\n`);
+      const gitCard = await gerarGitHelp(message, reqUser);
+      const legenda = gitCard.resumo || ("Explicação Git: " + gitCard.titulo);
+      res.write(`data: ${JSON.stringify({ delta: legenda })}\n\n`);
+      res.write(`data: ${JSON.stringify({ gitCard, texto: legenda })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    } catch (e) {
+      console.error("erro gerarGitHelp:", e);
+      res.write(`data: ${JSON.stringify({ delta: "Não consegui analisar isso agora. Tenta de novo com o comando ou diff completo." })}\n\n`);
+      res.write("data: [DONE]\n\n"); res.end(); clearInterval(heartbeat); return;
+    }
+  }
 
   const vaiGerarApi = !siteAtivo && !image && message && detectarPedidoDeApi(message) && !detectarPedidoDeSite(message);
   if (vaiGerarApi) {
