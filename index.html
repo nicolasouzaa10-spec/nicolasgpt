@@ -1292,6 +1292,26 @@ function extrairMemoriasDoTexto(texto) {
   });
   return { limpo: limpo.replace(/\n{3,}/g, "\n\n").trim(), novas };
 }
+function extrairFatosDoTextoFront(texto) {
+  if (!texto) return { limpo: "", fatos: [] };
+  const regex = /\[FATOS:\s*(\{[\s\S]*?\})\s*\]/gi;
+  const fatos = [];
+  const limpo = texto.replace(regex, function(m, jsonStr) {
+    try {
+      const obj = JSON.parse(jsonStr);
+      if (obj && typeof obj === "object") {
+        Object.keys(obj).forEach(function(k) {
+          const v = obj[k];
+          if (v !== null && v !== undefined && String(v).trim()) {
+            fatos.push({ chave: String(k).slice(0, 60), valor: String(v).slice(0, 200) });
+          }
+        });
+      }
+    } catch (e) {}
+    return "";
+  });
+  return { limpo: limpo.replace(/\n{3,}/g, "\n\n").trim(), fatos: fatos };
+}
 function extrairPensamentoDoTexto(texto) {
   if (!texto) return { limpo: texto || "", pensamento: "" };
   const regex = /\[PENSAMENTO:\s*([\s\S]*?)\]/i;
@@ -1331,6 +1351,8 @@ function criarConversaSeNaoExistir(primeiroTexto) {
     title: (primeiroTexto || 'Nova conversa').slice(0, 48),
     createdAt: Date.now(),
     updatedAt: Date.now(),
+    longSummary: "",
+    longFacts: [],
     messages: []
   };
   historico.unshift(conv);
@@ -1969,6 +1991,12 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
             const el = linha.querySelector('#thinking-text');
             if (el) el.textContent = j.status;
           }
+          if (typeof j.longSummary === "string") {
+            if (conv) conv.longSummary = j.longSummary;
+          }
+          if (Array.isArray(j.longFacts)) {
+            if (conv) conv.longFacts = j.longFacts;
+          }
           if (Array.isArray(j.sources)) {
             sourcesRecebidas = j.sources;
             const boxAnterior = contentEl.querySelector('.sources-box');
@@ -1985,10 +2013,11 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
               reasoningBody.textContent = pensamentoExtraido.pensamento || 'Analisando...';
             }
             const semMemoria = extrairMemoriasDoTexto(pensamentoExtraido.limpo);
-            if (semMemoria.limpo !== ultimoHtmlRender) {
-              ultimoHtmlRender = semMemoria.limpo;
+            const semFatos = extrairFatosDoTextoFront(semMemoria.limpo);
+            if (semFatos.limpo !== ultimoHtmlRender) {
+              ultimoHtmlRender = semFatos.limpo;
               const box = contentEl.querySelector('.sources-box');
-              aplicarRender(contentEl, semMemoria.limpo);
+              aplicarRender(contentEl, semFatos.limpo);
               if (box) contentEl.appendChild(box);
             }
             chat.scrollTop = chat.scrollHeight;
@@ -2046,11 +2075,16 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
 
     const semPensamento = extrairPensamentoDoTexto(textoAcumulado);
     const semMemoriaFinal = extrairMemoriasDoTexto(semPensamento.limpo);
-    const textoLimpo = semMemoriaFinal.limpo;
+    const semFatosFinal = extrairFatosDoTextoFront(semMemoriaFinal.limpo);
+    const textoLimpo = semFatosFinal.limpo;
     const pensamentoFinal = semPensamento.pensamento;
 
     if (semMemoriaFinal.novas.length) {
       semMemoriaFinal.novas.forEach(function(m) { adicionarMemoria(m); });
+    }
+    if (semFatosFinal.fatos.length && conv) {
+      const existentes = Array.isArray(conv.longFacts) ? conv.longFacts : [];
+      conv.longFacts = existentes.concat(semFatosFinal.fatos).slice(-60);
     }
 
     if (!recebeuAlgo) contentEl.innerHTML = '<span style="color:#ff8a8a">recebi resposta vazia do servidor.</span>';
@@ -2196,7 +2230,9 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
     personality: personalidadeAtual,
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
-    history: historicoParaEnvio
+    history: historicoParaEnvio,
+    longSummary: conv.longSummary || "",
+    longFacts: Array.isArray(conv.longFacts) ? conv.longFacts : []
   };
   try {
     await processarStreamChat(payload, conv, botDiv, bubble, linha);
@@ -2257,6 +2293,8 @@ async function enviar() {
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
     history: historicoParaEnvio,
+    longSummary: conv.longSummary || "",
+    longFacts: Array.isArray(conv.longFacts) ? conv.longFacts : [],
     continueFrom: continueFrom
   };
   promptEl.value = '';
