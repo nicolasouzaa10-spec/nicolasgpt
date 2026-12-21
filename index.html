@@ -428,11 +428,22 @@ let personalidadeAtual = localStorage.getItem('nicolasgpt_persona') || 'tecnica'
 let pesquisaAtiva = localStorage.getItem('nicolasgpt_search') === '1';
 let enviando = false;
 let abortControllerAtual = null;
+let ultimoParcial = null;
 
 const TOKEN_KEY = 'nicolasgpt_token';
 let tokenAtual = localStorage.getItem(TOKEN_KEY) || null;
 let usuarioAtual = null;
 let contaTabAtiva = 'login';
+
+function detectarPedidoDeContinuacaoFront(texto) {
+  if (!texto) return false;
+  const m = texto.toLowerCase().trim();
+  const exato = /^(continu[ae]|continua\s+(da[ií]|de\s+onde|o\s+texto|o\s+script|o\s+c[oó]digo|a\s+resposta|isso|ai)|continua[!?.]*|continuar[!?.]*|continue[!?.]*|prossegue[!?.]*|prosseguir[!?.]*|vai[!?.]*|vai\s+em\s+frente[!?.]*|pode\s+continuar[!?.]*|pode\s+prosseguir[!?.]*|completa[!?.]*|complete[!?.]*|completar[!?.]*|termina[!?.]*|termine[!?.]*|terminar[!?.]*|mais[!?.]*|continue\s+da[ií][!?.]*|continue\s+de\s+onde\s+parou[!?.]*|segue[!?.]*|segue\s+o\s+baile[!?.]*|resto[!?.]*|o\s+resto[!?.]*|e\s+o\s+resto[!?.]*|manda\s+o\s+resto[!?.]*|manda\s+ver[!?.]*)$/i;
+  if (exato.test(m)) return true;
+  if (/^(continu|prossegu|complet|termin).*(resposta|texto|script|c[oó]digo|de\s+onde|parou|da[ií]|o\s+resto)/i.test(m)) return true;
+  if (/(continua|continue|prossegue|prossiga|completa|complete|termina|termine)\s+(da[ií]|de\s+onde\s+parou|o\s+que\s+faltou|o\s+resto)/i.test(m)) return true;
+  return false;
+}
 
 async function apiComAuth(url, options) {
   const opts = Object.assign({}, options || {});
@@ -2130,12 +2141,18 @@ async function processarStreamChat(payload, conv, botDiv, bubble, linha) {
         });
         renderHistoryList();
       }
+      if (textoParcial && textoParcial.length > 10) {
+        ultimoParcial = { text: textoParcial, original: payload.message || "", ts: Date.now() };
+      }
     } else {
       const p = document.createElement('div');
       p.style.color = '#ff8a8a';
       if (erro.message && erro.message.includes('Failed to fetch')) p.textContent = 'falha de conexão. espera 30s e manda de novo.';
       else p.textContent = 'deu erro: ' + erro.message;
       if (contentEl) contentEl.appendChild(p); else bubble.appendChild(p);
+      if (textoAcumulado && textoAcumulado.length > 10) {
+        ultimoParcial = { text: textoAcumulado, original: payload.message || "", ts: Date.now() };
+      }
     }
   } finally {
     clearInterval(interval);
@@ -2200,6 +2217,9 @@ async function enviar() {
     return;
   }
 
+  const continuando = detectarPedidoDeContinuacaoFront(texto) && ultimoParcial && ultimoParcial.text;
+  const continueFrom = continuando ? { text: ultimoParcial.text, original: ultimoParcial.original || "" } : null;
+
   const imagemParaHistorico = imagemAnexada ? imagemAnexada.dataUrl : null;
   const filesMeta = arquivosAnexados.map(function(f) { return { name: f.name, size: f.size }; });
   const filesParaEnvio = arquivosAnexados.map(function(f) { return { name: f.name, mime: f.mime, size: f.size, text: f.text }; });
@@ -2236,7 +2256,8 @@ async function enviar() {
     personality: personalidadeAtual,
     memories: memorias.map(function(m) { return typeof m === "string" ? m : m.texto; }).filter(Boolean),
     search: pesquisaAtiva,
-    history: historicoParaEnvio
+    history: historicoParaEnvio,
+    continueFrom: continueFrom
   };
   promptEl.value = '';
   promptEl.style.height = 'auto';
