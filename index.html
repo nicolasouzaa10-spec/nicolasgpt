@@ -9,8 +9,11 @@
   body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #090b12; color: #eef1f7; min-height: 100vh; display: flex; flex-direction: column; }
   .app { max-width: 720px; width: 100%; margin: 0 auto; height: 100vh; display: flex; flex-direction: column; position: relative; }
   header { padding: 18px 18px 8px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .title h1 { font-size: 28px; font-weight: 800; letter-spacing: -0.8px; background: linear-gradient(90deg, #4be3ff, #6ea8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .title { display: flex; align-items: center; gap: 10px; }
+  .title h1 { font-size: 26px; font-weight: 800; letter-spacing: -0.8px; background: linear-gradient(90deg, #4be3ff, #6ea8ff); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .title p { font-size: 12.5px; color: #7c8499; margin-top: 2px; }
+  .brand-logo { width: 34px; height: 34px; flex-shrink: 0; filter: drop-shadow(0 0 8px rgba(56,189,248,0.45)); }
+  .brand-logo svg { width: 100%; height: 100%; display: block; }
   .header-actions { display: flex; align-items: center; gap: 8px; }
   .status-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff6b6b; box-shadow: 0 0 10px rgba(255,107,107,0.6); flex-shrink: 0; }
   .status-dot.on { background: #4ade80; box-shadow: 0 0 10px rgba(74,222,128,0.6); }
@@ -294,14 +297,53 @@
   .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
   .profile-name { text-align: center; font-weight: 700; font-size: 16px; margin-top: 4px; }
   .profile-email { text-align: center; font-size: 12px; color: #7c8499; }
+
+  /* Splash overlay */
+  .splash { position: fixed; inset: 0; z-index: 9999; display: none; align-items: center; justify-content: center; flex-direction: column; gap: 18px; background: radial-gradient(circle at 50% 45%, #0a1a2e 0%, #05070c 60%, #000 100%); }
+  .splash.show { display: flex; animation: splashFade .25s ease; }
+  .splash.out { animation: splashOut .35s ease forwards; }
+  @keyframes splashFade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes splashOut { to { opacity: 0; visibility: hidden; } }
+  .splash-logo { width: 140px; height: 140px; filter: drop-shadow(0 0 28px rgba(56,189,248,0.6)); animation: splashPulse 1.8s ease-in-out infinite; }
+  .splash-logo svg { width: 100%; height: 100%; display: block; }
+  @keyframes splashPulse {
+    0%, 100% { transform: scale(1); filter: drop-shadow(0 0 22px rgba(56,189,248,0.5)); }
+    50% { transform: scale(1.04); filter: drop-shadow(0 0 36px rgba(56,189,248,0.8)); }
+  }
+  .splash-name { font-size: 28px; font-weight: 800; letter-spacing: 6px; background: linear-gradient(90deg, #4be3ff, #6ea8ff, #38bdf8); -webkit-background-clip: text; background-clip: text; color: transparent; text-transform: uppercase; }
+  .splash-sub { font-size: 12px; letter-spacing: 2px; color: #7c8499; text-transform: uppercase; }
+  .splash-bar { width: 180px; height: 3px; background: rgba(255,255,255,0.08); border-radius: 2px; overflow: hidden; }
+  .splash-bar-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #38bdf8, #7b6cff); animation: splashBar 0.9s ease forwards; }
+  @keyframes splashBar { from { width: 0%; } to { width: 100%; } }
 </style>
 </head>
 <body>
 <div class="app">
   <header>
     <div class="title">
-      <h1>NicolasGPT</h1>
-      <p>Conversa livre e criação de scripts com IA.</p>
+      <div class="brand-logo" aria-hidden="true">
+        <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="ngBlue" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#4be3ff"/>
+              <stop offset="55%" stop-color="#3b82f6"/>
+              <stop offset="100%" stop-color="#1d4ed8"/>
+            </linearGradient>
+            <linearGradient id="ngCyan" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#67e8f9"/>
+              <stop offset="100%" stop-color="#2563eb"/>
+            </linearGradient>
+          </defs>
+          <circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngBlue)" stroke-width="3" opacity="0.9"/>
+          <polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngBlue)"/>
+          <polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngCyan)"/>
+          <polygon points="30,76 38,68 52,84 30,84" fill="url(#ngCyan)"/>
+        </svg>
+      </div>
+      <div>
+        <h1>NicolasGPT</h1>
+        <p>Conversa livre e criação de scripts com IA.</p>
+      </div>
     </div>
     <div class="header-actions">
       <span class="status-dot" id="statusDot" title="conexão"></span>
@@ -342,6 +384,31 @@
       <button id="send">Enviar</button>
     </div>
   </div>
+</div>
+
+<div class="splash" id="splash">
+  <div class="splash-logo">
+    <svg viewBox="0 0 120 120" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="ngBlueS" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#4be3ff"/>
+          <stop offset="55%" stop-color="#3b82f6"/>
+          <stop offset="100%" stop-color="#1d4ed8"/>
+        </linearGradient>
+        <linearGradient id="ngCyanS" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#67e8f9"/>
+          <stop offset="100%" stop-color="#2563eb"/>
+        </linearGradient>
+      </defs>
+      <circle cx="60" cy="60" r="54" fill="none" stroke="url(#ngBlueS)" stroke-width="3" opacity="0.9"/>
+      <polygon points="30,32 52,32 90,76 90,92 68,92 30,48" fill="url(#ngBlueS)"/>
+      <polygon points="68,32 90,32 90,48 82,56 68,40" fill="url(#ngCyanS)"/>
+      <polygon points="30,76 38,68 52,84 30,84" fill="url(#ngCyanS)"/>
+    </svg>
+  </div>
+  <div class="splash-name">NICOLASGPT</div>
+  <div class="splash-sub">carregando resposta</div>
+  <div class="splash-bar"><div class="splash-bar-fill"></div></div>
 </div>
 
 <div class="history-overlay" id="historyOverlay"></div>
@@ -464,6 +531,7 @@ const accountClose = document.getElementById('accountClose');
 const accountTabs = document.getElementById('accountTabs');
 const accountBody = document.getElementById('accountBody');
 const accountTitle = document.getElementById('accountTitle');
+const splashEl = document.getElementById('splash');
 
 let imagemAnexada = null;
 let arquivosAnexados = [];
@@ -477,6 +545,30 @@ const TOKEN_KEY = 'nicolasgpt_token';
 let tokenAtual = localStorage.getItem(TOKEN_KEY) || null;
 let usuarioAtual = null;
 let contaTabAtiva = 'login';
+
+function mostrarSplash() {
+  return new Promise(function(resolve) {
+    if (!splashEl) { resolve(); return; }
+    splashEl.classList.remove('out');
+    splashEl.classList.add('show');
+    // reinicia a barra
+    const bar = splashEl.querySelector('.splash-bar-fill');
+    if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; }
+    let encerrado = false;
+    function fechar() {
+      if (encerrado) return;
+      encerrado = true;
+      splashEl.classList.add('out');
+      setTimeout(function() {
+        splashEl.classList.remove('show');
+        splashEl.classList.remove('out');
+        resolve();
+      }, 320);
+    }
+    const t = setTimeout(fechar, 950);
+    splashEl.onclick = function() { clearTimeout(t); fechar(); };
+  });
+}
 
 function detectarPedidoDeContinuacaoFront(texto) {
   if (!texto) return false;
@@ -2661,6 +2753,7 @@ async function reenviarMensagemEditada(msgObj, msgIndex, novoTexto) {
     tools: true
   };
   try {
+    await mostrarSplash();
     await processarStreamChat(payload, conv, botDiv, bubble, linha);
   } finally {
     enviando = false;
@@ -2743,6 +2836,7 @@ async function enviar() {
   botDiv.appendChild(bubble);
   chat.scrollTop = chat.scrollHeight;
   try {
+    await mostrarSplash();
     await processarStreamChat(payload, conv, botDiv, bubble, linha);
   } finally {
     enviando = false;
